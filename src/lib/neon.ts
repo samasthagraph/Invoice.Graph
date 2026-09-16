@@ -116,17 +116,26 @@ export async function runAutoMigrations() {
     `;
 
     // 7. Run column sync migrations for existing databases
-    await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS project_description TEXT;`;
-    await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS advance_payment NUMERIC(12,2) NOT NULL DEFAULT 0.00;`;
+    await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL;`;
     await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS account_holder TEXT;`;
     await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS bank_branch TEXT;`;
     await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS gpay_number TEXT;`;
     await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS default_terms_invoice TEXT;`;
     await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS default_terms_quotation TEXT;`;
+    await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT false;`;
+    await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS project_description TEXT;`;
+    await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS advance_payment NUMERIC(12,2) NOT NULL DEFAULT 0.00;`;
     await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tax_enabled BOOLEAN NOT NULL DEFAULT true;`;
     await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS show_bank_details BOOLEAN NOT NULL DEFAULT true;`;
+    await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS company_id UUID REFERENCES company_settings(id) ON DELETE SET NULL;`;
     await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS slug TEXT;`;
     await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_slug ON clients (slug) WHERE slug IS NOT NULL;`;
+    await sql`
+      UPDATE company_settings 
+      SET is_default = true 
+      WHERE id = (SELECT id FROM company_settings ORDER BY created_at ASC LIMIT 1) 
+      AND NOT EXISTS (SELECT 1 FROM company_settings WHERE is_default = true);
+    `;
     
     console.log('Neon DB auto-migrations executed successfully.');
   } catch (err) {

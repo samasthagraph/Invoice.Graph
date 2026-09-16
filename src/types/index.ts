@@ -30,6 +30,8 @@ export interface Invoice {
   document_number: string;
   client_id: string;
   client?: Client;
+  company_id?: string | null;
+  company?: CompanySettings;
   issue_date: string;
   due_date: string;
   status: InvoiceStatus;
@@ -62,6 +64,8 @@ export interface CompanySettings {
   gpay_number?: string | null;
   default_terms_invoice?: string | null;
   default_terms_quotation?: string | null;
+  is_default?: boolean;
+  created_at?: string;
 }
 
 export type AssetStatus = 'available' | 'rented' | 'maintenance';

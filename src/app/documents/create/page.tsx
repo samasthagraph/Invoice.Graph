@@ -15,6 +15,7 @@ function CreateDocumentContent() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
+  const [companies, setCompanies] = useState<CompanySettings[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
 
   // Query parameters pre-population
@@ -29,6 +30,7 @@ function CreateDocumentContent() {
     document_type: 'invoice',
     document_number: '',
     client_id: clientIdParam,
+    company_id: '',
     issue_date: new Date().toISOString().split('T')[0],
     due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     status: 'draft',
@@ -55,16 +57,21 @@ function CreateDocumentContent() {
     ]
   });
 
-  // Load initial settings, clients, and generate invoice number
+  // Load initial settings, companies, clients, and generate invoice number
   useEffect(() => {
     async function init() {
       try {
         setLoading(true);
-        const compSettings = await db.getSettings();
-        const clientList = await db.getClients();
+        const [compList, clientList] = await Promise.all([
+          db.getCompanies(),
+          db.getClients()
+        ]);
 
-        setSettings(compSettings);
+        setCompanies(compList);
         setClients(clientList);
+
+        const defaultComp = compList.find(c => c.is_default) || compList[0];
+        setSettings(defaultComp);
 
         // Generate next sequence document number
         const randomNum = Math.floor(1000 + Math.random() * 9000);
@@ -73,12 +80,13 @@ function CreateDocumentContent() {
         const docNumber = `${prefix}-${year}-${randomNum}`;
 
         const defaultTerms = formData.document_type === 'invoice'
-          ? (compSettings.default_terms_invoice || '1. Please pay within 30 days of invoice issue date.\n2. Payment can be made via Bank Transfer or UPI details listed below.\n3. Late payments may attract standard commercial interest.')
-          : (compSettings.default_terms_quotation || '1. Quotation is valid for 30 days from date of issue.\n2. 50% advance payment required upon order confirmation.\n3. Delivery and execution schedule starts upon receipt of advance.');
+          ? (defaultComp?.default_terms_invoice || '1. Please pay within 30 days of invoice issue date.\n2. Payment can be made via Bank Transfer or UPI details listed below.\n3. Late payments may attract standard commercial interest.')
+          : (defaultComp?.default_terms_quotation || '1. Quotation is valid for 30 days from date of issue.\n2. 50% advance payment required upon order confirmation.\n3. Delivery and execution schedule starts upon receipt of advance.');
 
         setFormData(prev => ({
           ...prev,
           document_number: docNumber,
+          company_id: prev.company_id || defaultComp?.id || '',
           notes: prev.notes === '1. Please pay within 30 days.\n2. Bank Account details listed below.' || !prev.notes
             ? defaultTerms
             : prev.notes,
@@ -93,6 +101,10 @@ function CreateDocumentContent() {
     }
     init();
   }, [formData.document_type, clientIdParam]);
+
+  const handleCompanyChange = (comp: CompanySettings) => {
+    setSettings(comp);
+  };
 
   // Find selected client details for live preview
   const selectedClient = clients.find(c => c.id === formData.client_id);
@@ -201,6 +213,8 @@ function CreateDocumentContent() {
             setFormData={setFormData}
             onSave={handleSave}
             isSaving={isSaving}
+            companies={companies}
+            onCompanyChange={handleCompanyChange}
           />
         </div>
 

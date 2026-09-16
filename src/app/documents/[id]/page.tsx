@@ -53,7 +53,9 @@ export default function DocumentDetail() {
           router.push('/documents');
           return;
         }
-        const compSettings = await db.getSettings();
+        const compSettings = doc.company 
+          || (doc.company_id ? await db.getCompanyById(doc.company_id) : null) 
+          || await db.getSettings();
         setInvoice(doc);
         setSettings(compSettings);
       } catch (err) {

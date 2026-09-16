@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
-import { sql } from '@/lib/neon';
+import { sql, runAutoMigrations } from '@/lib/neon';
 
 export async function GET() {
   try {
     if (!sql) throw new Error('Database connection missing');
+    await runAutoMigrations();
     
     const rows = await sql`
-      SELECT * FROM company_settings LIMIT 1
+      SELECT * FROM company_settings 
+      ORDER BY is_default DESC, created_at ASC 
+      LIMIT 1
     `;
     
     if (rows.length === 0) {
@@ -23,10 +26,13 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     if (!sql) throw new Error('Database connection missing');
+    await runAutoMigrations();
     const body = await req.json();
     
     const rows = await sql`
-      SELECT id FROM company_settings LIMIT 1
+      SELECT id FROM company_settings 
+      ORDER BY is_default DESC, created_at ASC 
+      LIMIT 1
     `;
     
     let result;

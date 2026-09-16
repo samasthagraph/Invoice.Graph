@@ -17,6 +17,7 @@ export default function EditDocument() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
+  const [companies, setCompanies] = useState<CompanySettings[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
 
   // Form State
@@ -24,6 +25,7 @@ export default function EditDocument() {
     document_type: 'invoice',
     document_number: '',
     client_id: '',
+    company_id: '',
     issue_date: '',
     due_date: '',
     status: 'draft',
@@ -41,26 +43,34 @@ export default function EditDocument() {
     ]
   });
 
-  // Load settings, clients, and document data on mount
+  // Load settings, companies, clients, and document data on mount
   useEffect(() => {
     async function init() {
       try {
         setLoading(true);
-        const compSettings = await db.getSettings();
-        const clientList = await db.getClients();
-        const doc = await db.getInvoiceById(id);
+        const [compList, clientList, doc] = await Promise.all([
+          db.getCompanies(),
+          db.getClients(),
+          db.getInvoiceById(id)
+        ]);
 
         if (!doc) {
           router.push('/documents');
           return;
         }
 
-        setSettings(compSettings);
+        setCompanies(compList);
         setClients(clientList);
+
+        // Find issuing company or default
+        const docCompany = compList.find(c => c.id === doc.company_id) || compList.find(c => c.is_default) || compList[0];
+        setSettings(docCompany);
+
         setFormData({
           document_type: doc.document_type,
           document_number: doc.document_number,
           client_id: doc.client_id,
+          company_id: doc.company_id || docCompany?.id || '',
           issue_date: doc.issue_date,
           due_date: doc.due_date,
           status: doc.status,
@@ -90,6 +100,10 @@ export default function EditDocument() {
     }
     if (id) init();
   }, [id, router]);
+
+  const handleCompanyChange = (comp: CompanySettings) => {
+    setSettings(comp);
+  };
 
   // Find selected client details for live preview
   const selectedClient = clients.find(c => c.id === formData.client_id);
@@ -182,6 +196,8 @@ export default function EditDocument() {
             setFormData={setFormData}
             onSave={handleSave}
             isSaving={isSaving}
+            companies={companies}
+            onCompanyChange={handleCompanyChange}
           />
         </div>
 

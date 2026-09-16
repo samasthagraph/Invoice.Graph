@@ -380,6 +380,7 @@ export const db = {
           document_type: invoice.document_type,
           document_number: invoice.document_number,
           client_id: invoice.client_id,
+          company_id: invoice.company_id || null,
           issue_date: invoice.issue_date,
           due_date: invoice.due_date,
           status: invoice.status,
@@ -461,6 +462,7 @@ export const db = {
           document_type: invoice.document_type,
           document_number: invoice.document_number,
           client_id: invoice.client_id,
+          company_id: invoice.company_id || null,
           issue_date: invoice.issue_date,
           due_date: invoice.due_date,
           status: invoice.status,
@@ -617,7 +619,150 @@ export const db = {
     }
   },
 
-  // SETTINGS
+  // ==========================================
+  // COMPANIES & SETTINGS
+  // ==========================================
+  async getCompanies(): Promise<CompanySettings[]> {
+    if (usePostgres) {
+      try {
+        const list = await fetchAPI('/api/companies');
+        return list && list.length > 0 ? list : [DEFAULT_SETTINGS];
+      } catch (err) {
+        console.error('Error fetching companies:', err);
+        return [DEFAULT_SETTINGS];
+      }
+    }
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('company_settings')
+        .select('*')
+        .order('is_default', { ascending: false });
+      if (error) throw error;
+      return (data && data.length > 0) ? data : [DEFAULT_SETTINGS];
+    } else {
+      const companies = getLocalData<CompanySettings[]>('invoice_generator_companies');
+      if (!companies || companies.length === 0) {
+        const single = getLocalData<CompanySettings>('invoice_generator_settings') || DEFAULT_SETTINGS;
+        return [single];
+      }
+      return companies;
+    }
+  },
+
+  async getCompanyById(id: string): Promise<CompanySettings | null> {
+    if (usePostgres) {
+      try {
+        return await fetchAPI(`/api/companies/${id}`);
+      } catch (err) {
+        console.error('Error fetching company by id:', err);
+        return null;
+      }
+    }
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('company_settings')
+        .select('*')
+        .eq('id', id)
+        .single();
+      if (error) return null;
+      return data;
+    } else {
+      const companies = await this.getCompanies();
+      return companies.find(c => c.id === id) || null;
+    }
+  },
+
+  async saveCompany(company: Omit<CompanySettings, 'id'>): Promise<CompanySettings> {
+    if (usePostgres) {
+      return fetchAPI('/api/companies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(company)
+      });
+    }
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('company_settings')
+        .insert(company)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    } else {
+      const companies = await this.getCompanies();
+      const newCompany: CompanySettings = {
+        ...company,
+        id: 'comp-' + Math.random().toString(36).substr(2, 9),
+        created_at: new Date().toISOString()
+      };
+      if (newCompany.is_default) {
+        companies.forEach(c => { c.is_default = false; });
+      }
+      companies.push(newCompany);
+      setLocalData('invoice_generator_companies', companies);
+      return newCompany;
+    }
+  },
+
+  async updateCompany(id: string, updates: Partial<CompanySettings>): Promise<CompanySettings> {
+    if (usePostgres) {
+      return fetchAPI(`/api/companies/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates)
+      });
+    }
+    if (isSupabaseConfigured && supabase) {
+      if (updates.is_default) {
+        await supabase.from('company_settings').update({ is_default: false }).neq('id', id);
+      }
+      const { data, error } = await supabase
+        .from('company_settings')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    } else {
+      const companies = await this.getCompanies();
+      const index = companies.findIndex(c => c.id === id);
+      if (index === -1) throw new Error('Company not found');
+      if (updates.is_default) {
+        companies.forEach(c => { c.is_default = false; });
+      }
+      companies[index] = { ...companies[index], ...updates };
+      setLocalData('invoice_generator_companies', companies);
+      return companies[index];
+    }
+  },
+
+  async deleteCompany(id: string): Promise<void> {
+    if (usePostgres) {
+      return fetchAPI(`/api/companies/${id}`, {
+        method: 'DELETE'
+      });
+    }
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('company_settings').delete().eq('id', id);
+      if (error) throw error;
+    } else {
+      const companies = await this.getCompanies();
+      const filtered = companies.filter(c => c.id !== id);
+      setLocalData('invoice_generator_companies', filtered);
+    }
+  },
+
+  async setDefaultCompany(id: string): Promise<CompanySettings> {
+    if (usePostgres) {
+      return fetchAPI(`/api/companies/${id}/default`, {
+        method: 'POST'
+      });
+    }
+    return this.updateCompany(id, { is_default: true });
+  },
+
+  // SETTINGS (Returns Default Company)
   async getSettings(): Promise<CompanySettings> {
     if (usePostgres) {
       return fetchAPI('/api/settings').then(res => res || DEFAULT_SETTINGS);
@@ -626,16 +771,18 @@ export const db = {
       const { data, error } = await supabase
         .from('company_settings')
         .select('*')
+        .order('is_default', { ascending: false })
         .limit(1)
         .maybeSingle();
       if (error) throw error;
       if (!data) {
-        // Return default if empty
         return DEFAULT_SETTINGS;
       }
       return data;
     } else {
-      return getLocalData<CompanySettings>('invoice_generator_settings') || DEFAULT_SETTINGS;
+      const companies = await this.getCompanies();
+      const defaultComp = companies.find(c => c.is_default) || companies[0];
+      return defaultComp || DEFAULT_SETTINGS;
     }
   },
 
@@ -651,7 +798,7 @@ export const db = {
       const { data, error } = await supabase
         .from('company_settings')
         .upsert({
-          id: '00000000-0000-0000-0000-000000000001', // Lock to single settings row
+          id: '00000000-0000-0000-0000-000000000001',
           ...settings,
           updated_at: new Date().toISOString()
         })

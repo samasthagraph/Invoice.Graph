@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, UserPlus, Info, Save, Settings as SettingsIcon, CreditCard } from 'lucide-react';
-import { Client, Invoice, InvoiceItem, DocumentType, InvoiceStatus } from '@/types';
+import { Plus, Trash2, UserPlus, Info, Save, Settings as SettingsIcon, CreditCard, Building } from 'lucide-react';
+import { Client, Invoice, InvoiceItem, DocumentType, InvoiceStatus, CompanySettings } from '@/types';
 import { db } from '@/lib/db';
 import { calculateTotals } from '@/lib/utils';
 import Link from 'next/link';
@@ -12,10 +12,13 @@ interface InvoiceFormProps {
   setFormData: React.Dispatch<React.SetStateAction<any>>;
   onSave: (status: InvoiceStatus) => Promise<void>;
   isSaving: boolean;
+  companies?: CompanySettings[];
+  onCompanyChange?: (company: CompanySettings) => void;
 }
 
-export default function InvoiceForm({ formData, setFormData, onSave, isSaving }: InvoiceFormProps) {
+export default function InvoiceForm({ formData, setFormData, onSave, isSaving, companies: initialCompanies, onCompanyChange }: InvoiceFormProps) {
   const [clients, setClients] = useState<Client[]>([]);
+  const [companies, setCompanies] = useState<CompanySettings[]>(initialCompanies || []);
   const [showAddClientModal, setShowAddClientModal] = useState(false);
   const [newClient, setNewClient] = useState({
     name: '',
@@ -29,20 +32,34 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving }:
   const [catalogItems, setCatalogItems] = useState<{ description: string, unit_price: number, tax_rate: number, discount_rate: number }[]>([]);
   const [focusedRowIdx, setFocusedRowIdx] = useState<number | null>(null);
 
-  // Load clients and catalog on mount
+  // Load clients, companies, and catalog on mount
   useEffect(() => {
     async function loadData() {
       try {
-        const clientList = await db.getClients();
+        const [clientList, catalogList] = await Promise.all([
+          db.getClients(),
+          db.getCatalogItems()
+        ]);
         setClients(clientList);
-        const catalogList = await db.getCatalogItems();
         setCatalogItems(catalogList);
+
+        if (!initialCompanies || initialCompanies.length === 0) {
+          const companyList = await db.getCompanies();
+          setCompanies(companyList);
+        }
       } catch (err) {
-        console.error('Failed to load clients or catalog items', err);
+        console.error('Failed to load clients, companies, or catalog items', err);
       }
     }
     loadData();
-  }, []);
+  }, [initialCompanies]);
+
+  // Keep companies in sync if prop changes
+  useEffect(() => {
+    if (initialCompanies && initialCompanies.length > 0) {
+      setCompanies(initialCompanies);
+    }
+  }, [initialCompanies]);
 
   // Update totals whenever items change
   useEffect(() => {
@@ -91,6 +108,21 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving }:
       ...prev,
       client_id: e.target.value
     }));
+  };
+
+  // Handle issuing company selection
+  const handleCompanyChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const compId = e.target.value;
+    const selectedComp = companies.find(c => c.id === compId);
+    
+    setFormData((prev: any) => ({
+      ...prev,
+      company_id: compId
+    }));
+
+    if (selectedComp && onCompanyChange) {
+      onCompanyChange(selectedComp);
+    }
   };
 
   // Add new item row
@@ -276,6 +308,37 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving }:
             className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
           />
         </div>
+      </div>
+
+      {/* Issuing Company Selector section */}
+      <div className="border-t border-slate-100 pt-5">
+        <div className="flex items-center justify-between mb-2">
+          <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block flex items-center">
+            <Building className="h-3.5 w-3.5 mr-1 text-indigo-500" />
+            Issuing Company Profile
+          </label>
+          <Link
+            href="/settings"
+            className="text-xs text-indigo-600 hover:text-indigo-700 font-bold transition-colors inline-flex items-center"
+            target="_blank"
+          >
+            + Manage Companies
+          </Link>
+        </div>
+        <select
+          value={formData.company_id || ''}
+          onChange={handleCompanyChange}
+          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+        >
+          {companies.map(comp => (
+            <option key={comp.id} value={comp.id}>
+              {comp.company_name} {comp.is_default ? '(Default)' : ''}
+            </option>
+          ))}
+        </select>
+        <p className="text-[10px] text-slate-400 mt-1">
+          Select which company branding, logo, and bank account to print on this document.
+        </p>
       </div>
 
       {/* 3. Client Selector section */}
