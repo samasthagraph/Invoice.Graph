@@ -34,8 +34,10 @@ export default function Dashboard() {
     async function loadData() {
       try {
         setLoading(true);
-        const allInvoices = await db.getInvoices();
-        const allClients = await db.getClients();
+        const [allInvoices, allClients] = await Promise.all([
+          db.getInvoices(),
+          db.getClients()
+        ]);
         
         setInvoices(allInvoices);
         setClientsCount(allClients.length);

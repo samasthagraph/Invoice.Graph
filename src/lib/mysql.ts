@@ -16,6 +16,8 @@ const connectionUri = process.env.MYSQL_DATABASE_URL || process.env.DATABASE_URL
 declare global {
   // eslint-disable-next-line no-var
   var _mysqlPool: mysql.Pool | undefined;
+  // eslint-disable-next-line no-var
+  var _dbInitialized: boolean | undefined;
 }
 
 function createPool(): mysql.Pool | null {
@@ -37,10 +39,13 @@ function createPool(): mysql.Pool | null {
         rejectUnauthorized: false
       },
       waitForConnections: true,
-      connectionLimit: 5,
+      connectionLimit: 10,
+      maxIdle: 10,
+      idleTimeout: 60000,
       queueLimit: 0,
       enableKeepAlive: true,
-      connectTimeout: 15000
+      keepAliveInitialDelay: 0,
+      connectTimeout: 5000
     });
     globalThis._mysqlPool = newPool;
     return newPool;
@@ -51,9 +56,12 @@ function createPool(): mysql.Pool | null {
         rejectUnauthorized: false
       },
       waitForConnections: true,
-      connectionLimit: 5,
+      connectionLimit: 10,
+      maxIdle: 10,
+      idleTimeout: 60000,
       queueLimit: 0,
-      connectTimeout: 15000
+      enableKeepAlive: true,
+      connectTimeout: 5000
     });
     globalThis._mysqlPool = newPool;
     return newPool;
@@ -62,7 +70,7 @@ function createPool(): mysql.Pool | null {
 
 export const pool = createPool();
 
-// Generic query helper
+// Fast generic query helper
 export async function query<T = any>(sql: string, params: any[] = []): Promise<T> {
   const activePool = pool || createPool();
   if (!activePool) {
@@ -72,15 +80,21 @@ export async function query<T = any>(sql: string, params: any[] = []): Promise<T
   return rows as T;
 }
 
-let migrationsRan = false;
-
-// Auto-migration to ensure all tables exist in MySQL
+// Lightweight one-time auto-migration runner
 export async function runAutoMigrations() {
-  if (migrationsRan) return;
+  if (globalThis._dbInitialized) return;
   const activePool = pool || createPool();
   if (!activePool) return;
 
   try {
+    globalThis._dbInitialized = true;
+    
+    // Quick check if tables exist before running DDL
+    const tables: any = await query(`SHOW TABLES LIKE 'invoices'`);
+    if (tables && tables.length > 0) {
+      return;
+    }
+
     // 1. Clients table
     await query(`
       CREATE TABLE IF NOT EXISTS clients (
@@ -142,7 +156,9 @@ export async function runAutoMigrations() {
         is_hidden_from_viewer BOOLEAN NOT NULL DEFAULT FALSE,
         created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
         INDEX idx_client_id (client_id),
-        INDEX idx_company_id (company_id)
+        INDEX idx_company_id (company_id),
+        INDEX idx_created_at (created_at),
+        INDEX idx_hidden (is_hidden_from_viewer)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
@@ -193,9 +209,7 @@ export async function runAutoMigrations() {
         INDEX idx_client_id (client_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
-
-    migrationsRan = true;
   } catch (err) {
-    console.error('MySQL migration check failed:', err);
+    console.error('MySQL migration check error:', err);
   }
 }
