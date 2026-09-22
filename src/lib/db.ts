@@ -1,7 +1,8 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { Client, Invoice, InvoiceItem, CompanySettings, InvoiceStatus, Asset, RentalRecord, AssetStatus, RentalStatus } from '@/types';
 
-const usePostgres = typeof window !== 'undefined' && process.env.NEXT_PUBLIC_USE_POSTGRES === 'true';
+const useLocalStorage = typeof window !== 'undefined' && process.env.NEXT_PUBLIC_USE_LOCAL_STORAGE === 'true';
+const usePostgres = !useLocalStorage;
 
 async function fetchAPI(url: string, options?: RequestInit) {
   const res = await fetch(url, options);
