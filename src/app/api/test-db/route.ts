@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { query, pool, runAutoMigrations } from '@/lib/mysql';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     if (!pool) {

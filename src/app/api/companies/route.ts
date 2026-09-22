@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { query, runAutoMigrations } from '@/lib/mysql';
 
+export const dynamic = 'force-dynamic';
+
 function formatCompany(row: any) {
   if (!row) return null;
   return {

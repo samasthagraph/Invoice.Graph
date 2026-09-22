@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { query, runAutoMigrations } from '@/lib/mysql';
 
+export const dynamic = 'force-dynamic';
+
 function formatDate(val: any): string {
   if (!val) return '';
   if (typeof val === 'string') return val.split('T')[0];
