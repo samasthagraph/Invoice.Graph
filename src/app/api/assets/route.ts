@@ -1,21 +1,12 @@
 import { NextResponse } from 'next/server';
-import { sql, runAutoMigrations } from '@/lib/neon';
-
-let migrated = false;
-async function ensureDb() {
-  if (!migrated) {
-    await runAutoMigrations();
-    migrated = true;
-  }
-}
+import { query, runAutoMigrations } from '@/lib/mysql';
 
 export async function GET() {
   try {
-    await ensureDb();
-    if (!sql) throw new Error('Database connection missing');
-    const assets = await sql`
+    await runAutoMigrations();
+    const assets = await query(`
       SELECT * FROM assets ORDER BY name ASC
-    `;
+    `);
     return NextResponse.json(assets);
   } catch (err: any) {
     console.error('API assets GET error:', err);
@@ -25,17 +16,18 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    await ensureDb();
-    if (!sql) throw new Error('Database connection missing');
+    await runAutoMigrations();
     const body = await req.json();
+    const id = crypto.randomUUID();
     
-    const result = await sql`
-      INSERT INTO assets (name, description, serial_number, rental_rate, status)
-      VALUES (${body.name}, ${body.description}, ${body.serial_number}, ${body.rental_rate}, ${body.status || 'available'})
-      RETURNING *
-    `;
+    await query(
+      `INSERT INTO assets (id, name, description, serial_number, rental_rate, status)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, body.name, body.description || null, body.serial_number || null, Number(body.rental_rate) || 0, body.status || 'available']
+    );
     
-    return NextResponse.json(result[0]);
+    const rows = await query(`SELECT * FROM assets WHERE id = ?`, [id]);
+    return NextResponse.json(rows[0]);
   } catch (err: any) {
     console.error('API assets POST error:', err);
     return NextResponse.json({ error: err.message }, { status: 500 });

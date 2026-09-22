@@ -13,7 +13,8 @@ import {
   Menu,
   X,
   FileSpreadsheet,
-  Boxes
+  Boxes,
+  ShieldCheck
 } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
@@ -42,6 +43,11 @@ export default function Sidebar() {
   ];
 
   const toggleSidebar = () => setIsOpen(!isOpen);
+
+  // If on isolated overview / viewer portal, do not render sidebar at all
+  if (pathname?.startsWith('/overview') || pathname?.startsWith('/viewer')) {
+    return null;
+  }
 
   return (
     <>

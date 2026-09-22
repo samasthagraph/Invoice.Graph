@@ -1,17 +1,24 @@
 import { NextResponse } from 'next/server';
-import { sql, runAutoMigrations } from '@/lib/neon';
+import { query, runAutoMigrations } from '@/lib/mysql';
+
+function formatCompany(row: any) {
+  if (!row) return null;
+  return {
+    ...row,
+    is_default: Boolean(row.is_default)
+  };
+}
 
 export async function GET() {
   try {
-    if (!sql) throw new Error('Database connection missing');
     await runAutoMigrations();
 
-    const rows = await sql`
+    const rows = await query(`
       SELECT * FROM company_settings 
       ORDER BY is_default DESC, company_name ASC, created_at ASC
-    `;
+    `);
 
-    return NextResponse.json(rows);
+    return NextResponse.json(rows.map(formatCompany));
   } catch (err: any) {
     console.error('API companies GET error:', err);
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -20,7 +27,6 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    if (!sql) throw new Error('Database connection missing');
     await runAutoMigrations();
 
     const body = await req.json();
@@ -39,7 +45,8 @@ export async function POST(req: Request) {
       gpay_number,
       default_terms_invoice,
       default_terms_quotation,
-      is_default
+      is_default,
+      viewer_pin
     } = body;
 
     if (!company_name?.trim()) {
@@ -47,17 +54,20 @@ export async function POST(req: Request) {
     }
 
     // Check existing count
-    const existing = await sql`SELECT count(*)::int as count FROM company_settings`;
-    const count = existing[0]?.count || 0;
+    const existing = await query(`SELECT count(*) as count FROM company_settings`);
+    const count = Number(existing[0]?.count || 0);
     const shouldBeDefault = count === 0 || Boolean(is_default);
 
     if (shouldBeDefault && count > 0) {
       // Unset previous defaults
-      await sql`UPDATE company_settings SET is_default = false`;
+      await query(`UPDATE company_settings SET is_default = FALSE`);
     }
 
-    const result = await sql`
-      INSERT INTO company_settings (
+    const id = crypto.randomUUID();
+
+    await query(
+      `INSERT INTO company_settings (
+        id,
         company_name,
         company_email,
         company_phone,
@@ -72,29 +82,33 @@ export async function POST(req: Request) {
         gpay_number,
         default_terms_invoice,
         default_terms_quotation,
-        is_default
+        is_default,
+        viewer_pin
       )
-      VALUES (
-        ${company_name},
-        ${company_email || null},
-        ${company_phone || null},
-        ${company_address || null},
-        ${tax_id || null},
-        ${logo_url || null},
-        ${bank_name || null},
-        ${bank_account_no || null},
-        ${bank_ifsc || null},
-        ${account_holder || null},
-        ${bank_branch || null},
-        ${gpay_number || null},
-        ${default_terms_invoice || null},
-        ${default_terms_quotation || null},
-        ${shouldBeDefault}
-      )
-      RETURNING *
-    `;
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        company_name,
+        company_email || null,
+        company_phone || null,
+        company_address || null,
+        tax_id || null,
+        logo_url || null,
+        bank_name || null,
+        bank_account_no || null,
+        bank_ifsc || null,
+        account_holder || null,
+        bank_branch || null,
+        gpay_number || null,
+        default_terms_invoice || null,
+        default_terms_quotation || null,
+        shouldBeDefault ? 1 : 0,
+        viewer_pin || null
+      ]
+    );
 
-    return NextResponse.json(result[0], { status: 201 });
+    const rows = await query(`SELECT * FROM company_settings WHERE id = ?`, [id]);
+    return NextResponse.json(formatCompany(rows[0]), { status: 201 });
   } catch (err: any) {
     console.error('API companies POST error:', err);
     return NextResponse.json({ error: err.message }, { status: 500 });

@@ -44,6 +44,7 @@ export interface Invoice {
   notes?: string | null;
   tax_enabled?: boolean;
   show_bank_details?: boolean;
+  is_hidden_from_viewer?: boolean;
   created_at?: string;
   items?: InvoiceItem[];
 }
@@ -65,6 +66,7 @@ export interface CompanySettings {
   default_terms_invoice?: string | null;
   default_terms_quotation?: string | null;
   is_default?: boolean;
+  viewer_pin?: string | null;
   created_at?: string;
 }
 

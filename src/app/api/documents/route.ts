@@ -1,12 +1,27 @@
 import { NextResponse } from 'next/server';
-import { sql } from '@/lib/neon';
+import { query, runAutoMigrations } from '@/lib/mysql';
 
-export async function GET() {
+function formatDate(val: any): string {
+  if (!val) return '';
+  if (typeof val === 'string') return val.split('T')[0];
+  if (val instanceof Date) return val.toISOString().split('T')[0];
+  return String(val);
+}
+
+function formatIso(val: any): string {
+  if (!val) return new Date().toISOString();
+  if (val instanceof Date) return val.toISOString();
+  return String(val);
+}
+
+export async function GET(req: Request) {
   try {
-    if (!sql) throw new Error('Database connection missing');
+    await runAutoMigrations();
     
-    // Select invoices joined with clients and company info
-    const rows = await sql`
+    const { searchParams } = new URL(req.url);
+    const isViewer = searchParams.get('viewer') === 'true';
+
+    const sqlQuery = `
       SELECT 
         i.*,
         c.name as client_name,
@@ -33,18 +48,21 @@ export async function GET() {
       FROM invoices i
       LEFT JOIN clients c ON i.client_id = c.id
       LEFT JOIN company_settings cs ON i.company_id = cs.id
+      ${isViewer ? 'WHERE (i.is_hidden_from_viewer = FALSE OR i.is_hidden_from_viewer IS NULL)' : ''}
       ORDER BY i.created_at DESC
     `;
+
+    const rows = await query(sqlQuery);
     
     // Format to match client-side Invoice interface
-    const invoices = rows.map(row => ({
+    const invoices = rows.map((row: any) => ({
       id: row.id,
       document_type: row.document_type,
       document_number: row.document_number,
       client_id: row.client_id,
       company_id: row.company_id || null,
-      issue_date: row.issue_date,
-      due_date: row.due_date,
+      issue_date: formatDate(row.issue_date),
+      due_date: formatDate(row.due_date),
       status: row.status,
       subtotal: Number(row.subtotal),
       tax_total: Number(row.tax_total),
@@ -53,9 +71,10 @@ export async function GET() {
       advance_payment: Number(row.advance_payment || 0),
       project_description: row.project_description,
       notes: row.notes,
-      tax_enabled: row.tax_enabled !== false,
-      show_bank_details: row.show_bank_details !== false,
-      created_at: row.created_at,
+      tax_enabled: Boolean(row.tax_enabled !== 0 && row.tax_enabled !== false),
+      show_bank_details: Boolean(row.show_bank_details !== 0 && row.show_bank_details !== false),
+      is_hidden_from_viewer: Boolean(row.is_hidden_from_viewer),
+      created_at: formatIso(row.created_at),
       client: {
         id: row.client_id,
         name: row.client_name,
@@ -80,7 +99,7 @@ export async function GET() {
         gpay_number: row.cs_gpay_number,
         default_terms_invoice: row.cs_default_terms_invoice,
         default_terms_quotation: row.cs_default_terms_quotation,
-        is_default: row.cs_is_default
+        is_default: Boolean(row.cs_is_default)
       } : undefined
     }));
     
@@ -93,12 +112,15 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    if (!sql) throw new Error('Database connection missing');
+    await runAutoMigrations();
     const body = await req.json();
     
+    const invoiceId = crypto.randomUUID();
+    
     // 1. Insert Invoice Header
-    const invResult = await sql`
-      INSERT INTO invoices (
+    await query(
+      `INSERT INTO invoices (
+        id,
         document_type, 
         document_number, 
         client_id, 
@@ -114,37 +136,40 @@ export async function POST(req: Request) {
         project_description, 
         notes,
         tax_enabled,
-        show_bank_details
+        show_bank_details,
+        is_hidden_from_viewer
       )
-      VALUES (
-        ${body.document_type}, 
-        ${body.document_number}, 
-        ${body.client_id}, 
-        ${body.company_id || null},
-        ${body.issue_date}, 
-        ${body.due_date}, 
-        ${body.status}, 
-        ${body.subtotal}, 
-        ${body.tax_total}, 
-        ${body.discount_total}, 
-        ${body.grand_total}, 
-        ${Number(body.advance_payment || 0)},
-        ${body.project_description}, 
-        ${body.notes},
-        ${body.tax_enabled !== false},
-        ${body.show_bank_details !== false}
-      )
-      RETURNING *
-    `;
-    
-    const newInvoice = invResult[0];
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        invoiceId,
+        body.document_type,
+        body.document_number,
+        body.client_id,
+        body.company_id || null,
+        body.issue_date,
+        body.due_date,
+        body.status || 'draft',
+        Number(body.subtotal) || 0,
+        Number(body.tax_total) || 0,
+        Number(body.discount_total) || 0,
+        Number(body.grand_total) || 0,
+        Number(body.advance_payment || 0),
+        body.project_description || null,
+        body.notes || null,
+        body.tax_enabled !== false ? 1 : 0,
+        body.show_bank_details !== false ? 1 : 0,
+        Boolean(body.is_hidden_from_viewer) ? 1 : 0
+      ]
+    );
     
     // 2. Insert Invoice Items
     const insertedItems = [];
     if (body.items && Array.isArray(body.items)) {
       for (const item of body.items) {
-        const itemResult = await sql`
-          INSERT INTO invoice_items (
+        const itemId = crypto.randomUUID();
+        await query(
+          `INSERT INTO invoice_items (
+            id,
             invoice_id, 
             description, 
             quantity, 
@@ -153,35 +178,47 @@ export async function POST(req: Request) {
             discount_rate, 
             total
           )
-          VALUES (
-            ${newInvoice.id}, 
-            ${item.description}, 
-            ${Number(item.quantity)}, 
-            ${Number(item.unit_price)}, 
-            ${Number(item.tax_rate)}, 
-            ${Number(item.discount_rate)}, 
-            ${Number(item.total)}
-          )
-          RETURNING *
-        `;
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            itemId,
+            invoiceId,
+            item.description,
+            Number(item.quantity) || 0,
+            Number(item.unit_price) || 0,
+            Number(item.tax_rate) || 0,
+            Number(item.discount_rate) || 0,
+            Number(item.total) || 0
+          ]
+        );
         insertedItems.push({
-          ...itemResult[0],
-          quantity: Number(itemResult[0].quantity),
-          unit_price: Number(itemResult[0].unit_price),
-          tax_rate: Number(itemResult[0].tax_rate),
-          discount_rate: Number(itemResult[0].discount_rate),
-          total: Number(itemResult[0].total)
+          id: itemId,
+          invoice_id: invoiceId,
+          description: item.description,
+          quantity: Number(item.quantity),
+          unit_price: Number(item.unit_price),
+          tax_rate: Number(item.tax_rate),
+          discount_rate: Number(item.discount_rate),
+          total: Number(item.total)
         });
       }
     }
+
+    const rows = await query(`SELECT * FROM invoices WHERE id = ?`, [invoiceId]);
+    const newInvoice = rows[0];
     
     return NextResponse.json({
       ...newInvoice,
+      issue_date: formatDate(newInvoice.issue_date),
+      due_date: formatDate(newInvoice.due_date),
+      created_at: formatIso(newInvoice.created_at),
       subtotal: Number(newInvoice.subtotal),
       tax_total: Number(newInvoice.tax_total),
       discount_total: Number(newInvoice.discount_total),
       grand_total: Number(newInvoice.grand_total),
       advance_payment: Number(newInvoice.advance_payment || 0),
+      tax_enabled: Boolean(newInvoice.tax_enabled),
+      show_bank_details: Boolean(newInvoice.show_bank_details),
+      is_hidden_from_viewer: Boolean(newInvoice.is_hidden_from_viewer),
       items: insertedItems
     });
   } catch (err: any) {

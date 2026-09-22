@@ -8,10 +8,13 @@ import {
   Filter, 
   FileText, 
   Eye, 
+  EyeOff,
   Trash2, 
   FileCheck2,
   Sparkles,
-  ArrowUpDown
+  ArrowUpDown,
+  Lock,
+  Unlock
 } from 'lucide-react';
 import { db } from '@/lib/db';
 import { Invoice } from '@/types';
@@ -25,6 +28,7 @@ export default function DocumentList() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'invoice' | 'quotation'>('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'visible' | 'hidden'>('all');
 
   useEffect(() => {
     async function loadInvoices() {
@@ -53,6 +57,21 @@ export default function DocumentList() {
     }
   };
 
+  const handleToggleVisibility = async (id: string, currentlyHidden: boolean, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const newHiddenState = !currentlyHidden;
+    // Optimistic update
+    setInvoices(prev => prev.map(inv => inv.id === id ? { ...inv, is_hidden_from_viewer: newHiddenState } : inv));
+    try {
+      await db.toggleInvoiceViewerVisibility(id, newHiddenState);
+    } catch (err) {
+      console.error('Failed to toggle visibility', err);
+      // Revert on error
+      setInvoices(prev => prev.map(inv => inv.id === id ? { ...inv, is_hidden_from_viewer: currentlyHidden } : inv));
+      alert('Failed to update viewer visibility.');
+    }
+  };
+
   // Filtering Logic
   const filteredDocuments = invoices.filter(inv => {
     // 1. Search Query
@@ -68,7 +87,13 @@ export default function DocumentList() {
     // 3. Status Filter
     const matchesStatus = statusFilter === 'all' || inv.status === statusFilter;
 
-    return matchesSearch && matchesType && matchesStatus;
+    // 4. Viewer Visibility Filter
+    const matchesVisibility = 
+      visibilityFilter === 'all' || 
+      (visibilityFilter === 'visible' && !inv.is_hidden_from_viewer) ||
+      (visibilityFilter === 'hidden' && inv.is_hidden_from_viewer);
+
+    return matchesSearch && matchesType && matchesStatus && matchesVisibility;
   });
 
   const allStatuses = Array.from(new Set(invoices.map(inv => inv.status)));
@@ -174,7 +199,7 @@ export default function DocumentList() {
           </div>
 
           {/* Status Filter Dropdown */}
-          <div className="w-full md:w-48">
+          <div className="w-full md:w-44">
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -186,6 +211,19 @@ export default function DocumentList() {
                   {status}
                 </option>
               ))}
+            </select>
+          </div>
+
+          {/* Overview Visibility Filter Dropdown */}
+          <div className="w-full md:w-52">
+            <select
+              value={visibilityFilter}
+              onChange={(e) => setVisibilityFilter(e.target.value as any)}
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
+            >
+              <option value="all">👁️ All Documents</option>
+              <option value="visible">🟢 Overview Visible</option>
+              <option value="hidden">🔒 Hidden from Overview</option>
             </select>
           </div>
         </div>
@@ -212,6 +250,7 @@ export default function DocumentList() {
                   <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-wider">Dates</th>
                   <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-wider">Amount</th>
                   <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-wider">Status</th>
+                  <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-wider">Overview Access</th>
                   <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-wider text-right">Actions</th>
                 </tr>
               </thead>
@@ -270,6 +309,31 @@ export default function DocumentList() {
                       }`}>
                         {inv.status}
                       </span>
+                    </td>
+
+                    {/* Overview Access Toggle Column */}
+                    <td className="px-6 py-4.5" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={(e) => handleToggleVisibility(inv.id, Boolean(inv.is_hidden_from_viewer), e)}
+                        className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer shadow-xs ${
+                          inv.is_hidden_from_viewer
+                            ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                            : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                        }`}
+                        title={inv.is_hidden_from_viewer ? 'Currently hidden from Overview. Click to make visible.' : 'Currently visible in Overview. Click to hide.'}
+                      >
+                        {inv.is_hidden_from_viewer ? (
+                          <>
+                            <EyeOff className="h-3.5 w-3.5 text-amber-600" />
+                            <span>Hidden</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Visible</span>
+                          </>
+                        )}
+                      </button>
                     </td>
 
                     {/* Action buttons */}

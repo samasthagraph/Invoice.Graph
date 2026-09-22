@@ -15,7 +15,12 @@ import {
   Plus,
   Trash2,
   Star,
-  CheckCircle2
+  CheckCircle2,
+  ShieldCheck,
+  ExternalLink,
+  Lock,
+  Globe,
+  Copy
 } from 'lucide-react';
 import { db } from '@/lib/db';
 import { CompanySettings } from '@/types';
@@ -625,6 +630,81 @@ export default function SettingsPage() {
                   onChange={handleChange}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all font-mono leading-relaxed resize-none"
                 />
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Overview Portal & Access Security */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+            <div className="px-6 py-4 bg-slate-50/50 border-b border-slate-100 flex items-center justify-between">
+              <span className="font-bold text-slate-800 text-sm flex items-center">
+                <ShieldCheck className="h-4 w-4 mr-2 text-indigo-600" />
+                Executive Overview Portal & Access Security
+              </span>
+              <a
+                href="/overview"
+                target="_blank"
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center hover:underline"
+              >
+                Open Overview Portal
+                <ExternalLink className="h-3.5 w-3.5 ml-1" />
+              </a>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Provide a dedicated standalone dashboard for authorized executives to monitor <strong>Total Revenue</strong>, <strong>Pending Collections</strong>, <strong>Total Invoiced</strong>, and the <strong>Quotation Pipeline</strong> without giving them edit, delete, or management permissions.
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5 flex items-center">
+                    <Lock className="h-3.5 w-3.5 mr-1 text-slate-400" />
+                    Overview Access PIN (Optional)
+                  </label>
+                  <input
+                    type="password"
+                    name="viewer_pin"
+                    maxLength={8}
+                    placeholder="e.g. 4-digit PIN (leave blank for open access)"
+                    value={currentCompany.viewer_pin || ''}
+                    onChange={handleChange}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-mono tracking-widest focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    If set, the executive must enter this PIN code before viewing the overview.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5 flex items-center">
+                    <Globe className="h-3.5 w-3.5 mr-1 text-slate-400" />
+                    Overview Portal URL
+                  </label>
+                  <div className="flex">
+                    <input
+                      type="text"
+                      readOnly
+                      value={typeof window !== 'undefined' ? `${window.location.origin}/overview` : '/overview'}
+                      className="flex-1 bg-slate-100 border border-slate-200 rounded-l-xl px-3.5 py-2.5 text-xs text-slate-600 font-mono select-all focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = typeof window !== 'undefined' ? `${window.location.origin}/overview` : '/overview';
+                        navigator.clipboard.writeText(url);
+                        alert('Overview Portal URL copied to clipboard!');
+                      }}
+                      className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-r-xl transition-colors cursor-pointer flex items-center"
+                    >
+                      <Copy className="h-3.5 w-3.5 mr-1" />
+                      Copy
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Share this private link with the specific person. You can hide individual invoices at any time from the Documents page.
+                  </p>
+                </div>
               </div>
             </div>
           </div>

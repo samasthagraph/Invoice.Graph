@@ -123,10 +123,12 @@ export async function runAutoMigrations() {
     await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS default_terms_invoice TEXT;`;
     await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS default_terms_quotation TEXT;`;
     await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT false;`;
+    await sql`ALTER TABLE company_settings ADD COLUMN IF NOT EXISTS viewer_pin TEXT;`;
     await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS project_description TEXT;`;
     await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS advance_payment NUMERIC(12,2) NOT NULL DEFAULT 0.00;`;
     await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tax_enabled BOOLEAN NOT NULL DEFAULT true;`;
     await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS show_bank_details BOOLEAN NOT NULL DEFAULT true;`;
+    await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS is_hidden_from_viewer BOOLEAN NOT NULL DEFAULT false;`;
     await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS company_id UUID REFERENCES company_settings(id) ON DELETE SET NULL;`;
     await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS slug TEXT;`;
     await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_slug ON clients (slug) WHERE slug IS NOT NULL;`;

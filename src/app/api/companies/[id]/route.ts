@@ -1,24 +1,31 @@
 import { NextResponse } from 'next/server';
-import { sql, runAutoMigrations } from '@/lib/neon';
+import { query, runAutoMigrations } from '@/lib/mysql';
+
+function formatCompany(row: any) {
+  if (!row) return null;
+  return {
+    ...row,
+    is_default: Boolean(row.is_default)
+  };
+}
 
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!sql) throw new Error('Database connection missing');
     await runAutoMigrations();
     const { id } = await params;
 
-    const rows = await sql`
-      SELECT * FROM company_settings WHERE id = ${id}
-    `;
+    const rows = await query(`
+      SELECT * FROM company_settings WHERE id = ?
+    `, [id]);
 
     if (rows.length === 0) {
       return NextResponse.json({ error: 'Company not found' }, { status: 404 });
     }
 
-    return NextResponse.json(rows[0]);
+    return NextResponse.json(formatCompany(rows[0]));
   } catch (err: any) {
     console.error('API company GET error:', err);
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -30,7 +37,6 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!sql) throw new Error('Database connection missing');
     await runAutoMigrations();
     const { id } = await params;
     const body = await req.json();
@@ -50,7 +56,8 @@ export async function PUT(
       gpay_number,
       default_terms_invoice,
       default_terms_quotation,
-      is_default
+      is_default,
+      viewer_pin
     } = body;
 
     if (!company_name?.trim()) {
@@ -59,36 +66,61 @@ export async function PUT(
 
     if (is_default) {
       // Unset previous defaults
-      await sql`UPDATE company_settings SET is_default = false WHERE id != ${id}`;
+      await query(`UPDATE company_settings SET is_default = FALSE WHERE id != ?`, [id]);
     }
 
-    const result = await sql`
-      UPDATE company_settings
-      SET
-        company_name = ${company_name},
-        company_email = ${company_email || null},
-        company_phone = ${company_phone || null},
-        company_address = ${company_address || null},
-        tax_id = ${tax_id || null},
-        logo_url = ${logo_url || null},
-        bank_name = ${bank_name || null},
-        bank_account_no = ${bank_account_no || null},
-        bank_ifsc = ${bank_ifsc || null},
-        account_holder = ${account_holder || null},
-        bank_branch = ${bank_branch || null},
-        gpay_number = ${gpay_number || null},
-        default_terms_invoice = ${default_terms_invoice || null},
-        default_terms_quotation = ${default_terms_quotation || null},
-        is_default = ${Boolean(is_default)}
-      WHERE id = ${id}
-      RETURNING *
-    `;
-
-    if (result.length === 0) {
+    // Get current record to preserve viewer_pin if undefined
+    const existing = await query(`SELECT * FROM company_settings WHERE id = ?`, [id]);
+    if (existing.length === 0) {
       return NextResponse.json({ error: 'Company not found' }, { status: 404 });
     }
 
-    return NextResponse.json(result[0]);
+    const currentPin = existing[0].viewer_pin;
+    const finalPin = viewer_pin !== undefined ? (viewer_pin || null) : currentPin;
+
+    await query(
+      `UPDATE company_settings
+       SET
+         company_name = ?,
+         company_email = ?,
+         company_phone = ?,
+         company_address = ?,
+         tax_id = ?,
+         logo_url = ?,
+         bank_name = ?,
+         bank_account_no = ?,
+         bank_ifsc = ?,
+         account_holder = ?,
+         bank_branch = ?,
+         gpay_number = ?,
+         default_terms_invoice = ?,
+         default_terms_quotation = ?,
+         is_default = ?,
+         viewer_pin = ?
+       WHERE id = ?`,
+      [
+        company_name,
+        company_email || null,
+        company_phone || null,
+        company_address || null,
+        tax_id || null,
+        logo_url || null,
+        bank_name || null,
+        bank_account_no || null,
+        bank_ifsc || null,
+        account_holder || null,
+        bank_branch || null,
+        gpay_number || null,
+        default_terms_invoice || null,
+        default_terms_quotation || null,
+        Boolean(is_default) ? 1 : 0,
+        finalPin,
+        id
+      ]
+    );
+
+    const rows = await query(`SELECT * FROM company_settings WHERE id = ?`, [id]);
+    return NextResponse.json(formatCompany(rows[0]));
   } catch (err: any) {
     console.error('API company PUT error:', err);
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -100,13 +132,12 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!sql) throw new Error('Database connection missing');
     await runAutoMigrations();
     const { id } = await params;
 
     // Check count of companies
-    const countRes = await sql`SELECT count(*)::int as count FROM company_settings`;
-    const totalCount = countRes[0]?.count || 0;
+    const countRes = await query(`SELECT count(*) as count FROM company_settings`);
+    const totalCount = Number(countRes[0]?.count || 0);
     if (totalCount <= 1) {
       return NextResponse.json(
         { error: 'Cannot delete the only remaining company profile. You must have at least one company.' },
@@ -115,18 +146,17 @@ export async function DELETE(
     }
 
     // Check if the company being deleted is the default
-    const current = await sql`SELECT is_default FROM company_settings WHERE id = ${id}`;
-    const wasDefault = current[0]?.is_default;
+    const current = await query(`SELECT is_default FROM company_settings WHERE id = ?`, [id]);
+    const wasDefault = Boolean(current[0]?.is_default);
 
-    await sql`DELETE FROM company_settings WHERE id = ${id}`;
+    await query(`DELETE FROM company_settings WHERE id = ?`, [id]);
 
     // If deleted company was default, assign another company as default
     if (wasDefault) {
-      await sql`
-        UPDATE company_settings 
-        SET is_default = true 
-        WHERE id = (SELECT id FROM company_settings ORDER BY created_at ASC LIMIT 1)
-      `;
+      const remaining = await query(`SELECT id FROM company_settings ORDER BY created_at ASC LIMIT 1`);
+      if (remaining.length > 0) {
+        await query(`UPDATE company_settings SET is_default = TRUE WHERE id = ?`, [remaining[0].id]);
+      }
     }
 
     return NextResponse.json({ success: true, message: 'Company deleted successfully' });

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, UserPlus, Info, Save, Settings as SettingsIcon, CreditCard, Building } from 'lucide-react';
+import { Plus, Trash2, UserPlus, Info, Save, Settings as SettingsIcon, CreditCard, Building, Eye, EyeOff } from 'lucide-react';
 import { Client, Invoice, InvoiceItem, DocumentType, InvoiceStatus, CompanySettings } from '@/types';
 import { db } from '@/lib/db';
 import { calculateTotals } from '@/lib/utils';
@@ -235,8 +235,8 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
         </div>
       </div>
 
-      {/* Configuration Switches: Tax & Bank Details */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* Configuration Switches: Tax, Bank Details, and Viewer Access */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {/* Tax Switch */}
         <div className="flex items-center justify-between p-3.5 bg-slate-50/70 border border-slate-200/70 rounded-2xl">
           <div className="space-y-0.5 pr-3">
@@ -273,6 +273,32 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
               className="sr-only peer" 
             />
             <div className="w-10 h-5.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-indigo-600"></div>
+          </label>
+        </div>
+
+        {/* Overview Access Switch */}
+        <div className="flex items-center justify-between p-3.5 bg-slate-50/70 border border-slate-200/70 rounded-2xl">
+          <div className="space-y-0.5 pr-3">
+            <h3 className="text-xs font-bold text-slate-800 flex items-center">
+              {formData.is_hidden_from_viewer ? (
+                <EyeOff className="h-3.5 w-3.5 mr-1.5 text-amber-500" />
+              ) : (
+                <Eye className="h-3.5 w-3.5 mr-1.5 text-emerald-500" />
+              )}
+              Overview Access
+            </h3>
+            <p className="text-[10px] text-slate-400 font-medium">
+              {formData.is_hidden_from_viewer ? 'Hidden from Overview Portal' : 'Visible in Overview Portal'}
+            </p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
+            <input 
+              type="checkbox" 
+              checked={!formData.is_hidden_from_viewer}
+              onChange={(e) => setFormData((prev: any) => ({ ...prev, is_hidden_from_viewer: !e.target.checked }))}
+              className="sr-only peer" 
+            />
+            <div className="w-10 h-5.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-emerald-600"></div>
           </label>
         </div>
       </div>

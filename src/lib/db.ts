@@ -305,55 +305,73 @@ export const db = {
   },
 
   // INVOICES & QUOTATIONS
-  async getInvoices(): Promise<Invoice[]> {
+  async getInvoices(options?: { viewerOnly?: boolean }): Promise<Invoice[]> {
     if (usePostgres) {
-      return fetchAPI('/api/documents');
+      const url = options?.viewerOnly ? '/api/documents?viewer=true' : '/api/documents';
+      return fetchAPI(url);
     }
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let query = supabase
         .from('invoices')
         .select(`
           *,
           client:clients(*)
         `)
         .order('created_at', { ascending: false });
+
+      if (options?.viewerOnly) {
+        query = query.neq('is_hidden_from_viewer', true);
+      }
+
+      const { data, error } = await query;
       if (error) throw error;
       return data || [];
     } else {
       const invoices = getLocalData<Invoice[]>('invoice_generator_invoices');
       const clients = getLocalData<Client[]>('invoice_generator_clients');
-      return invoices.map(invoice => ({
+      let filtered = invoices;
+      if (options?.viewerOnly) {
+        filtered = filtered.filter(inv => !inv.is_hidden_from_viewer);
+      }
+      return filtered.map(invoice => ({
         ...invoice,
         client: clients.find(c => c.id === invoice.client_id)
       })).sort((a, b) => new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime());
     }
   },
 
-  async getInvoiceById(id: string): Promise<Invoice | null> {
+  async getInvoiceById(id: string, options?: { viewerOnly?: boolean }): Promise<Invoice | null> {
     if (usePostgres) {
       try {
-        return await fetchAPI(`/api/documents/${id}`);
+        const url = options?.viewerOnly ? `/api/documents/${id}?viewer=true` : `/api/documents/${id}`;
+        return await fetchAPI(url);
       } catch (err) {
         console.error(err);
         return null;
       }
     }
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let query = supabase
         .from('invoices')
         .select(`
           *,
           client:clients(*),
           items:invoice_items(*)
         `)
-        .eq('id', id)
-        .single();
+        .eq('id', id);
+
+      if (options?.viewerOnly) {
+        query = query.neq('is_hidden_from_viewer', true);
+      }
+
+      const { data, error } = await query.single();
       if (error) return null;
       return data;
     } else {
       const invoices = getLocalData<Invoice[]>('invoice_generator_invoices');
       const invoice = invoices.find(inv => inv.id === id);
       if (!invoice) return null;
+      if (options?.viewerOnly && invoice.is_hidden_from_viewer) return null;
       const clients = getLocalData<Client[]>('invoice_generator_clients');
       return {
         ...invoice,
@@ -392,7 +410,8 @@ export const db = {
           project_description: invoice.project_description,
           notes: invoice.notes,
           tax_enabled: invoice.tax_enabled !== false,
-          show_bank_details: invoice.show_bank_details !== false
+          show_bank_details: invoice.show_bank_details !== false,
+          is_hidden_from_viewer: Boolean(invoice.is_hidden_from_viewer)
         })
         .select()
         .single();
@@ -474,7 +493,8 @@ export const db = {
           project_description: invoice.project_description,
           notes: invoice.notes,
           tax_enabled: invoice.tax_enabled !== false,
-          show_bank_details: invoice.show_bank_details !== false
+          show_bank_details: invoice.show_bank_details !== false,
+          is_hidden_from_viewer: Boolean(invoice.is_hidden_from_viewer)
         })
         .eq('id', id)
         .select()
@@ -532,6 +552,30 @@ export const db = {
       invoices[index] = updatedInvoice;
       setLocalData('invoice_generator_invoices', invoices);
       return updatedInvoice;
+    }
+  },
+
+  async toggleInvoiceViewerVisibility(id: string, is_hidden: boolean): Promise<void> {
+    if (usePostgres) {
+      return fetchAPI(`/api/documents/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_hidden_from_viewer: is_hidden })
+      });
+    }
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('invoices')
+        .update({ is_hidden_from_viewer: is_hidden })
+        .eq('id', id);
+      if (error) throw error;
+    } else {
+      const invoices = getLocalData<Invoice[]>('invoice_generator_invoices');
+      const index = invoices.findIndex(inv => inv.id === id);
+      if (index !== -1) {
+        invoices[index].is_hidden_from_viewer = is_hidden;
+        setLocalData('invoice_generator_invoices', invoices);
+      }
     }
   },
 

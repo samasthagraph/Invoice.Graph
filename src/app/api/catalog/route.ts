@@ -1,17 +1,16 @@
 import { NextResponse } from 'next/server';
-import { sql } from '@/lib/neon';
+import { query } from '@/lib/mysql';
 
 export async function GET() {
   try {
-    if (!sql) throw new Error('Database connection missing');
-    const data = await sql`
+    const data = await query(`
       SELECT description, unit_price, tax_rate, discount_rate 
       FROM invoice_items 
       ORDER BY description
-    `;
+    `);
     
     const unique = new Map<string, any>();
-    data.forEach(item => {
+    data.forEach((item: any) => {
       const desc = item.description?.trim();
       if (desc && !unique.has(desc)) {
         unique.set(desc, {
