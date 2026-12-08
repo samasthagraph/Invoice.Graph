@@ -17,10 +17,11 @@ export default function AssetQrModal({ asset, company, onClose }: AssetQrModalPr
   const [copied, setCopied] = React.useState(false);
   const printRef = useRef<HTMLDivElement>(null);
 
+  const assetIdentifier = asset.slug || asset.id;
   const assetUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/assets/${asset.id}`
-      : `/assets/${asset.id}`;
+      ? `${window.location.origin}/assets/${assetIdentifier}`
+      : `/assets/${assetIdentifier}`;
 
   const handleCopy = async () => {
     try {
@@ -172,7 +173,7 @@ export default function AssetQrModal({ asset, company, onClose }: AssetQrModalPr
           </div>
 
           <Link
-            href={`/assets/${asset.id}`}
+            href={`/assets/${assetIdentifier}`}
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-slate-200 text-slate-700 text-sm font-medium rounded-xl hover:bg-slate-50 transition-colors"
           >
             <ExternalLink className="w-4 h-4" />

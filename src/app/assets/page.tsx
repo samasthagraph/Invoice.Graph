@@ -62,6 +62,7 @@ export default function AssetsPage() {
   // Asset Form State
   const [assetForm, setAssetForm] = useState({
     name: '',
+    slug: '',
     serial_number: '',
     qr_code: '',
     rental_rate: 0,
@@ -127,6 +128,7 @@ export default function AssetsPage() {
     setSelectedAsset(null);
     setAssetForm({
       name: '',
+      slug: '',
       serial_number: '',
       qr_code: qrParam.trim(),
       rental_rate: 0,
@@ -272,6 +274,7 @@ export default function AssetsPage() {
     setSelectedAsset(null);
     setAssetForm({
       name: '',
+      slug: '',
       serial_number: '',
       qr_code: '',
       rental_rate: 0,
@@ -304,6 +307,7 @@ export default function AssetsPage() {
     setSelectedAsset(asset);
     setAssetForm({
       name: asset.name,
+      slug: asset.slug || '',
       serial_number: asset.serial_number || '',
       qr_code: asset.qr_code || '',
       rental_rate: asset.rental_rate,
@@ -870,6 +874,26 @@ export default function AssetsPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Public Link Slug (Optional)
+                  </label>
+                  <div className="flex items-center border border-slate-200 rounded-xl overflow-hidden focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500">
+                    <span className="px-3 py-2 text-xs font-mono text-slate-400 bg-slate-50 border-r border-slate-200 select-none">
+                      /assets/
+                    </span>
+                    <input
+                      type="text"
+                      placeholder="e.g. generator-01"
+                      value={assetForm.slug}
+                      onChange={(e) => setAssetForm(prev => ({ ...prev, slug: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-') }))}
+                      className="w-full px-3 py-2 text-sm font-mono focus:outline-none placeholder:text-slate-400"
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Set a custom slug so scanning this QR opens <span className="font-mono text-slate-600">/assets/{assetForm.slug || 'your-slug'}</span>
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                     Asset Condition Status
                   </label>
                   <select
@@ -1132,7 +1156,7 @@ export default function AssetsPage() {
             setShowScannerModal(false);
             const existing = assets.find((a) => {
               if (data.rawCode && a.qr_code && a.qr_code.trim() === data.rawCode.trim()) return true;
-              if (data.id && a.id === data.id) return true;
+              if (data.id && (a.id === data.id || a.slug === data.id)) return true;
               if (
                 data.serial_number &&
                 a.serial_number &&
@@ -1150,13 +1174,14 @@ export default function AssetsPage() {
             });
 
             if (existing) {
-              router.push(`/assets/${existing.id}`);
+              router.push(`/assets/${existing.slug || existing.id}`);
               return;
             }
 
             setSelectedAsset(null);
             setAssetForm({
               name: data.name || '',
+              slug: '',
               serial_number: data.serial_number || '',
               qr_code: data.rawCode || '',
               rental_rate: data.rental_rate || 0,

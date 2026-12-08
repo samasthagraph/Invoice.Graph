@@ -92,11 +92,15 @@ export async function runAutoMigrations() {
     // Quick check if tables exist before running DDL
     const tables: any = await query(`SHOW TABLES LIKE 'invoices'`);
     if (tables && tables.length > 0) {
-      // Ensure qr_code column exists on assets table
+      // Ensure qr_code and slug columns exist on assets table
       try {
         const cols: any = await query(`SHOW COLUMNS FROM assets LIKE 'qr_code'`);
         if (!cols || cols.length === 0) {
           await query(`ALTER TABLE assets ADD COLUMN qr_code VARCHAR(500) NULL`);
+        }
+        const slugCols: any = await query(`SHOW COLUMNS FROM assets LIKE 'slug'`);
+        if (!slugCols || slugCols.length === 0) {
+          await query(`ALTER TABLE assets ADD COLUMN slug VARCHAR(255) UNIQUE NULL`);
         }
       } catch {
         // ignore if assets table doesn't exist yet
@@ -192,6 +196,7 @@ export async function runAutoMigrations() {
       CREATE TABLE IF NOT EXISTS assets (
         id VARCHAR(36) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
+        slug VARCHAR(255) UNIQUE,
         description TEXT,
         serial_number VARCHAR(255),
         qr_code VARCHAR(500),

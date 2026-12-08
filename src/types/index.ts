@@ -76,6 +76,7 @@ export type RentalStatus = 'rented' | 'returned' | 'overdue';
 export interface Asset {
   id: string;
   name: string;
+  slug?: string | null;
   description?: string | null;
   serial_number?: string | null;
   qr_code?: string | null;
