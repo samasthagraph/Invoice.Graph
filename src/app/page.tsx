@@ -68,7 +68,7 @@ export default function Dashboard() {
         setTotalInvoiced(invoicedSum);
         setQuotePipeline(quotesSum);
       } catch (err) {
-        console.error('Error loading dashboard data:', err);
+        console.warn('Dashboard data unavailable:', err);
       } finally {
         setLoading(false);
       }

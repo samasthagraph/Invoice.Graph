@@ -1,6 +1,23 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/mysql';
 
+export async function GET(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const rows = await query(`SELECT * FROM assets WHERE id = ?`, [id]);
+    if (rows.length === 0) {
+      return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
+    }
+    return NextResponse.json(rows[0]);
+  } catch (err: any) {
+    console.error('API assets GET error:', err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+
 export async function PUT(
   req: Request,
   { params }: { params: Promise<{ id: string }> }

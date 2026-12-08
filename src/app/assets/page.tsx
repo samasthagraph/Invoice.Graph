@@ -19,11 +19,14 @@ import {
   AlertCircle,
   PackageCheck,
   RotateCcw,
-  X
+  X,
+  QrCode
 } from 'lucide-react';
 import { db } from '@/lib/db';
-import { Asset, RentalRecord, Client, AssetStatus, RentalStatus } from '@/types';
+import { Asset, RentalRecord, Client, AssetStatus, RentalStatus, CompanySettings } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import AssetQrModal from '@/components/AssetQrModal';
+import QrScannerModal, { ScannedAssetData } from '@/components/QrScannerModal';
 
 export default function AssetsPage() {
   const router = useRouter();
@@ -32,7 +35,10 @@ export default function AssetsPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [rentals, setRentals] = useState<RentalRecord[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [companies, setCompanies] = useState<CompanySettings[]>([]);
   const [loading, setLoading] = useState(true);
+  const [qrAsset, setQrAsset] = useState<Asset | null>(null);
+  const [showScannerModal, setShowScannerModal] = useState(false);
 
   // Tabs: 'inventory' | 'rentals'
   const [activeTab, setActiveTab] = useState<'inventory' | 'rentals'>('inventory');
@@ -81,14 +87,16 @@ export default function AssetsPage() {
   async function loadData() {
     try {
       setLoading(true);
-      const [assetsList, rentalsList, clientsList] = await Promise.all([
+      const [assetsList, rentalsList, clientsList, companiesList] = await Promise.all([
         db.getAssets(),
         db.getRentalRecords(),
-        db.getClients()
+        db.getClients(),
+        db.getCompanies()
       ]);
       setAssets(assetsList);
       setRentals(rentalsList);
       setClients(clientsList);
+      setCompanies(companiesList);
     } catch (err) {
       console.error('Failed to load asset page data:', err);
     } finally {
@@ -408,16 +416,25 @@ export default function AssetsPage() {
             Track equipment inventory, record rentals checkouts/returns, and generate client rent invoices.
           </p>
         </div>
-        <button
-          onClick={() => {
-            resetAssetForm();
-            setShowAssetModal(true);
-          }}
-          className="inline-flex items-center justify-center px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md shadow-indigo-600/10 hover:shadow-indigo-600/20 hover:-translate-y-0.5 cursor-pointer"
-        >
-          <Plus className="mr-1.5 h-4 w-4" />
-          Add New Asset
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setShowScannerModal(true)}
+            className="inline-flex items-center justify-center px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition-all shadow-md cursor-pointer"
+          >
+            <QrCode className="mr-1.5 h-4 w-4" />
+            Scan QR
+          </button>
+          <button
+            onClick={() => {
+              resetAssetForm();
+              setShowAssetModal(true);
+            }}
+            className="inline-flex items-center justify-center px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md shadow-indigo-600/10 hover:shadow-indigo-600/20 hover:-translate-y-0.5 cursor-pointer"
+          >
+            <Plus className="mr-1.5 h-4 w-4" />
+            Add New Asset
+          </button>
+        </div>
       </div>
 
       {/* Main Dashboard Panel */}
@@ -564,6 +581,13 @@ export default function AssetsPage() {
                                 Check In
                               </button>
                             ) : null}
+                            <button
+                              onClick={() => setQrAsset(asset)}
+                              className="p-1 hover:bg-indigo-50 rounded-lg text-slate-400 hover:text-indigo-600 transition-all cursor-pointer"
+                              title="View / Print QR Code"
+                            >
+                              <QrCode className="h-4 w-4" />
+                            </button>
                             <button
                               onClick={() => openEditAsset(asset)}
                               className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition-all cursor-pointer"
@@ -1061,6 +1085,39 @@ export default function AssetsPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {qrAsset && (
+        <AssetQrModal
+          asset={qrAsset}
+          company={companies.find(c => c.is_default) || companies[0] || null}
+          onClose={() => setQrAsset(null)}
+        />
+      )}
+
+      {showScannerModal && (
+        <QrScannerModal
+          onClose={() => setShowScannerModal(false)}
+          onScanResult={(data: ScannedAssetData) => {
+            setShowScannerModal(false);
+            if (data.id) {
+              const existing = assets.find(a => a.id === data.id);
+              if (existing) {
+                router.push(`/assets/${existing.id}`);
+                return;
+              }
+            }
+            setSelectedAsset(null);
+            setAssetForm({
+              name: data.name || '',
+              serial_number: data.serial_number || '',
+              rental_rate: data.rental_rate || 0,
+              status: 'available',
+              description: data.description || ''
+            });
+            setShowAssetModal(true);
+          }}
+        />
       )}
 
     </div>

@@ -6,11 +6,18 @@ const usePostgres = !useLocalStorage;
 
 async function fetchAPI(url: string, options?: RequestInit) {
   const res = await fetch(url, options);
+  const text = await res.text();
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
+    let err: any = {};
+    try {
+      err = text ? JSON.parse(text) : {};
+    } catch {
+      err = {};
+    }
     throw new Error(err.error || `HTTP error! status: ${res.status}`);
   }
-  return res.json();
+  if (!text) return null;
+  return JSON.parse(text);
 }
 
 // ==========================================
