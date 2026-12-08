@@ -5,6 +5,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { X, Camera, Upload, QrCode, AlertCircle } from 'lucide-react';
 
 export interface ScannedAssetData {
+  rawCode: string;
   id?: string;
   name?: string;
   serial_number?: string;
@@ -23,12 +24,12 @@ export function parseQrPayload(raw: string): ScannedAssetData {
   // 1. Check if it's a URL pointing to /assets/<id>
   const assetUrlMatch = trimmed.match(/\/assets\/([a-zA-Z0-9-]+)/);
   if (assetUrlMatch && assetUrlMatch[1]) {
-    return { id: assetUrlMatch[1] };
+    return { rawCode: trimmed, id: assetUrlMatch[1] };
   }
 
   // 2. Check if it's a raw UUID
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) {
-    return { id: trimmed };
+    return { rawCode: trimmed, id: trimmed };
   }
 
   // 3. Check if it's JSON
@@ -36,6 +37,7 @@ export function parseQrPayload(raw: string): ScannedAssetData {
     try {
       const parsed = JSON.parse(trimmed);
       return {
+        rawCode: trimmed,
         id: parsed.id || undefined,
         name: parsed.name || parsed.product_name || parsed.title || '',
         serial_number: parsed.serial_number || parsed.serial || parsed.sn || parsed.sku || '',
@@ -50,7 +52,7 @@ export function parseQrPayload(raw: string): ScannedAssetData {
   // 4. Check if it's key-value lines (e.g. "Name: Drill\nSerial: SN-123\nRate: 500")
   if (trimmed.includes(':')) {
     const lines = trimmed.split(/\r?\n|;/);
-    const result: ScannedAssetData = {};
+    const result: ScannedAssetData = { rawCode: trimmed };
     let matchedAny = false;
     for (const line of lines) {
       const [keyRaw, ...valParts] = line.split(':');
@@ -74,10 +76,9 @@ export function parseQrPayload(raw: string): ScannedAssetData {
     if (matchedAny) return result;
   }
 
-  // 5. Fallback: treat as product name or serial number
+  // 5. Fallback: treat as raw QR code (user will enter product details)
   return {
-    name: trimmed,
-    serial_number: trimmed
+    rawCode: trimmed
   };
 }
 

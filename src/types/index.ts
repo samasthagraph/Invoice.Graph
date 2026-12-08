@@ -78,6 +78,7 @@ export interface Asset {
   name: string;
   description?: string | null;
   serial_number?: string | null;
+  qr_code?: string | null;
   rental_rate: number;
   status: AssetStatus;
   created_at?: string;

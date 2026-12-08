@@ -21,9 +21,9 @@ export async function POST(req: Request) {
     const id = crypto.randomUUID();
     
     await query(
-      `INSERT INTO assets (id, name, description, serial_number, rental_rate, status)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [id, body.name, body.description || null, body.serial_number || null, Number(body.rental_rate) || 0, body.status || 'available']
+      `INSERT INTO assets (id, name, description, serial_number, qr_code, rental_rate, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, body.name, body.description || null, body.serial_number || null, body.qr_code || null, Number(body.rental_rate) || 0, body.status || 'available']
     );
     
     const rows = await query(`SELECT * FROM assets WHERE id = ?`, [id]);

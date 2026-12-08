@@ -92,6 +92,15 @@ export async function runAutoMigrations() {
     // Quick check if tables exist before running DDL
     const tables: any = await query(`SHOW TABLES LIKE 'invoices'`);
     if (tables && tables.length > 0) {
+      // Ensure qr_code column exists on assets table
+      try {
+        const cols: any = await query(`SHOW COLUMNS FROM assets LIKE 'qr_code'`);
+        if (!cols || cols.length === 0) {
+          await query(`ALTER TABLE assets ADD COLUMN qr_code VARCHAR(500) NULL`);
+        }
+      } catch {
+        // ignore if assets table doesn't exist yet
+      }
       return;
     }
 
@@ -185,6 +194,7 @@ export async function runAutoMigrations() {
         name VARCHAR(255) NOT NULL,
         description TEXT,
         serial_number VARCHAR(255),
+        qr_code VARCHAR(500),
         rental_rate DECIMAL(12,2) NOT NULL DEFAULT 0.00,
         status VARCHAR(50) NOT NULL DEFAULT 'available',
         created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3)

@@ -63,6 +63,7 @@ export default function AssetsPage() {
   const [assetForm, setAssetForm] = useState({
     name: '',
     serial_number: '',
+    qr_code: '',
     rental_rate: 0,
     status: 'available' as AssetStatus,
     description: ''
@@ -107,6 +108,33 @@ export default function AssetsPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  // Handle ?qr=<code> when opened from a normal phone camera scan
+  useEffect(() => {
+    if (loading || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qrParam = params.get('qr');
+    if (!qrParam) return;
+
+    const existing = assets.find(
+      (a) => a.qr_code && a.qr_code.trim() === qrParam.trim()
+    );
+    if (existing) {
+      router.replace(`/assets/${existing.id}`);
+      return;
+    }
+
+    setSelectedAsset(null);
+    setAssetForm({
+      name: '',
+      serial_number: '',
+      qr_code: qrParam.trim(),
+      rental_rate: 0,
+      status: 'available',
+      description: ''
+    });
+    setShowAssetModal(true);
+  }, [loading, assets, router]);
 
   // Set checkout price default when checkout asset changes
   useEffect(() => {
@@ -245,6 +273,7 @@ export default function AssetsPage() {
     setAssetForm({
       name: '',
       serial_number: '',
+      qr_code: '',
       rental_rate: 0,
       status: 'available',
       description: ''
@@ -276,6 +305,7 @@ export default function AssetsPage() {
     setAssetForm({
       name: asset.name,
       serial_number: asset.serial_number || '',
+      qr_code: asset.qr_code || '',
       rental_rate: asset.rental_rate,
       status: asset.status,
       description: asset.description || ''
@@ -1101,6 +1131,7 @@ export default function AssetsPage() {
           onScanResult={(data: ScannedAssetData) => {
             setShowScannerModal(false);
             const existing = assets.find((a) => {
+              if (data.rawCode && a.qr_code && a.qr_code.trim() === data.rawCode.trim()) return true;
               if (data.id && a.id === data.id) return true;
               if (
                 data.serial_number &&
@@ -1127,6 +1158,7 @@ export default function AssetsPage() {
             setAssetForm({
               name: data.name || '',
               serial_number: data.serial_number || '',
+              qr_code: data.rawCode || '',
               rental_rate: data.rental_rate || 0,
               status: 'available',
               description: data.description || ''

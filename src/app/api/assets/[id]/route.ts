@@ -39,6 +39,7 @@ export async function PUT(
     const name = body.name !== undefined ? body.name : existing[0].name;
     const description = body.description !== undefined ? body.description : existing[0].description;
     const serial_number = body.serial_number !== undefined ? body.serial_number : existing[0].serial_number;
+    const qr_code = body.qr_code !== undefined ? body.qr_code : existing[0].qr_code;
     const rental_rate = body.rental_rate !== undefined ? Number(body.rental_rate) : existing[0].rental_rate;
     const status = body.status !== undefined ? body.status : existing[0].status;
 
@@ -48,10 +49,11 @@ export async function PUT(
        SET name = ?,
            description = ?,
            serial_number = ?,
+           qr_code = ?,
            rental_rate = ?,
            status = ?
        WHERE id = ?`,
-      [name, description, serial_number, rental_rate, status, id]
+      [name, description, serial_number, qr_code, rental_rate, status, id]
     );
     
     const rows = await query(`SELECT * FROM assets WHERE id = ?`, [id]);
