@@ -1100,13 +1100,29 @@ export default function AssetsPage() {
           onClose={() => setShowScannerModal(false)}
           onScanResult={(data: ScannedAssetData) => {
             setShowScannerModal(false);
-            if (data.id) {
-              const existing = assets.find(a => a.id === data.id);
-              if (existing) {
-                router.push(`/assets/${existing.id}`);
-                return;
+            const existing = assets.find((a) => {
+              if (data.id && a.id === data.id) return true;
+              if (
+                data.serial_number &&
+                a.serial_number &&
+                a.serial_number.trim().toLowerCase() === data.serial_number.trim().toLowerCase()
+              ) {
+                return true;
               }
+              if (
+                data.name &&
+                a.name.trim().toLowerCase() === data.name.trim().toLowerCase()
+              ) {
+                return true;
+              }
+              return false;
+            });
+
+            if (existing) {
+              router.push(`/assets/${existing.id}`);
+              return;
             }
+
             setSelectedAsset(null);
             setAssetForm({
               name: data.name || '',
