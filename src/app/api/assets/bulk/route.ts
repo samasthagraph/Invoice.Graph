@@ -31,9 +31,16 @@ export async function POST(req: Request) {
 
       for (const item of chunk) {
         const id = crypto.randomUUID();
-        const slug = item.slug
-          ? String(item.slug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-')
-          : null;
+        const rawSlug = item.slug && String(item.slug).trim()
+          ? String(item.slug)
+          : String(item.name || '');
+        const slug = rawSlug
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9_-]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 10)
+          .replace(/-+$/g, '') || null;
         const serialNumber =
           item.serial_number && String(item.serial_number).trim()
             ? String(item.serial_number).trim()

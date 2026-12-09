@@ -32,6 +32,16 @@ import AssetQrModal from '@/components/AssetQrModal';
 import QrScannerModal, { ScannedAssetData } from '@/components/QrScannerModal';
 import AssetExcelImportModal from '@/components/AssetExcelImportModal';
 
+function generateSlugFromName(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 10)
+    .replace(/-+$/g, '');
+}
+
 function generateSerialNumber(): string {
   const ts = Date.now().toString(36).toUpperCase().slice(-5);
   const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -232,7 +242,7 @@ export default function AssetsPage() {
 
     const payload = {
       name: assetForm.name.trim(),
-      slug: assetForm.slug,
+      slug: assetForm.slug.trim() || generateSlugFromName(assetForm.name),
       serial_number: assetForm.serial_number.trim() || generateSerialNumber(),
       qr_code: assetForm.qr_code,
       rental_rate: Number(assetForm.rental_rate) || 0,
@@ -403,7 +413,7 @@ export default function AssetsPage() {
     setSelectedAsset(asset);
     setAssetForm({
       name: asset.name,
-      slug: asset.slug || '',
+      slug: asset.slug || generateSlugFromName(asset.name),
       serial_number: asset.serial_number || generateSerialNumber(),
       qr_code: asset.qr_code || '',
       rental_rate: asset.rental_rate,

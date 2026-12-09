@@ -19,7 +19,16 @@ export async function POST(req: Request) {
     await runAutoMigrations();
     const body = await req.json();
     const id = crypto.randomUUID();
-    const slug = body.slug ? body.slug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-') : null;
+    const rawSlug = body.slug && String(body.slug).trim()
+      ? String(body.slug)
+      : String(body.name || '');
+    const slug = rawSlug
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 10)
+      .replace(/-+$/g, '') || null;
     const serialNumber = body.serial_number && String(body.serial_number).trim()
       ? String(body.serial_number).trim()
       : `AST-${Date.now().toString(36).toUpperCase()}-${id.slice(0, 4).toUpperCase()}`;
