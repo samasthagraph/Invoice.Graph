@@ -139,10 +139,8 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
 
   const handleEventDurationChange = (newDays: number) => {
     if (!newDays || newDays < 1) return;
-    const oldDays = eventDaysRef.current || 1;
     eventDaysRef.current = newDays;
     const label = `${newDays} ${newDays === 1 ? 'Day' : 'Days'}`;
-    const factor = newDays / oldDays;
 
     setFormData((prev: any) => {
       const currentDesc = (prev.project_description || '')
@@ -157,11 +155,11 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
 
       const updatedItems = (prev.items || []).map((item: any) => {
         const qty = Number(item.quantity) || 0;
-        const scaledPrice = Math.round(((Number(item.unit_price) || 0) * factor) * 100) / 100;
+        const price = Number(item.unit_price) || 0;
         const tax = prev.tax_enabled !== false ? (Number(item.tax_rate) || 0) : 0;
         const disc = Number(item.discount_rate) || 0;
 
-        const baseAmount = qty * scaledPrice;
+        const baseAmount = qty * price * newDays;
         const discountAmount = baseAmount * (disc / 100);
         const taxableAmount = baseAmount - discountAmount;
         const taxAmount = taxableAmount * (tax / 100);
@@ -173,7 +171,6 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
 
         return {
           ...item,
-          unit_price: scaledPrice,
           total: itemTotal,
         };
       });
@@ -221,7 +218,7 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
     const tax = (formData.tax_enabled !== false) ? (Number(item.tax_rate) || 0) : 0;
     const disc = Number(item.discount_rate) || 0;
 
-    const baseAmount = qty * price;
+    const baseAmount = qty * price * (eventDaysRef.current || 1);
     const discountAmount = baseAmount * (disc / 100);
     const taxableAmount = baseAmount - discountAmount;
     const taxAmount = taxableAmount * (tax / 100);
