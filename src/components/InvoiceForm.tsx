@@ -31,6 +31,7 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
 
   const [catalogItems, setCatalogItems] = useState<{ description: string, unit_price: number, tax_rate: number, discount_rate: number }[]>([]);
   const [focusedRowIdx, setFocusedRowIdx] = useState<number | null>(null);
+  const [eventDays, setEventDays] = useState<number>(1);
   const eventDaysRef = React.useRef<number>(1);
 
   // Load clients, companies, and catalog on mount
@@ -62,9 +63,14 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
     }
   }, [initialCompanies]);
 
-  // Update totals whenever items change
+  // Update totals whenever items or eventDays change
   useEffect(() => {
-    const { items, subtotal, tax_total, discount_total, grand_total } = calculateTotals(formData.items, formData.tax_enabled !== false);
+    const days = eventDays || 1;
+    const base = calculateTotals(formData.items, formData.tax_enabled !== false);
+    const subtotal = base.subtotal * days;
+    const tax_total = base.tax_total * days;
+    const discount_total = base.discount_total * days;
+    const grand_total = base.grand_total * days;
     
     // Simple check to prevent infinite loop
     const totalsMatch = 
@@ -82,7 +88,7 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
         grand_total
       }));
     }
-  }, [formData.items, formData.tax_enabled, setFormData, formData.subtotal, formData.tax_total, formData.discount_total, formData.grand_total]);
+  }, [formData.items, formData.tax_enabled, eventDays, setFormData, formData.subtotal, formData.tax_total, formData.discount_total, formData.grand_total]);
 
   // Handle document type toggle
   const handleDocTypeChange = (type: DocumentType) => {
@@ -140,6 +146,7 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
   const handleEventDurationChange = (newDays: number) => {
     if (!newDays || newDays < 1) return;
     eventDaysRef.current = newDays;
+    setEventDays(newDays);
     const label = `${newDays} ${newDays === 1 ? 'Day' : 'Days'}`;
 
     setFormData((prev: any) => {
@@ -148,43 +155,9 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
         .trim();
       const tag = `Event Duration: ${label}`;
       const nextDesc = currentDesc ? `${currentDesc} | ${tag}` : tag;
-
-      let subtotal = 0;
-      let taxTotal = 0;
-      let discountTotal = 0;
-
-      const updatedItems = (prev.items || []).map((item: any) => {
-        const qty = Number(item.quantity) || 0;
-        const price = Number(item.unit_price) || 0;
-        const tax = prev.tax_enabled !== false ? (Number(item.tax_rate) || 0) : 0;
-        const disc = Number(item.discount_rate) || 0;
-
-        const baseAmount = qty * price * newDays;
-        const discountAmount = baseAmount * (disc / 100);
-        const taxableAmount = baseAmount - discountAmount;
-        const taxAmount = taxableAmount * (tax / 100);
-        const itemTotal = taxableAmount + taxAmount;
-
-        subtotal += baseAmount;
-        discountTotal += discountAmount;
-        taxTotal += taxAmount;
-
-        return {
-          ...item,
-          total: itemTotal,
-        };
-      });
-
-      const grandTotal = subtotal - discountTotal + taxTotal;
-
       return {
         ...prev,
         project_description: nextDesc,
-        items: updatedItems,
-        subtotal,
-        discount_total: discountTotal,
-        tax_total: taxTotal,
-        grand_total: grandTotal,
       };
     });
   };
