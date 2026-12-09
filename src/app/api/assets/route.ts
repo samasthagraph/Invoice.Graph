@@ -20,11 +20,14 @@ export async function POST(req: Request) {
     const body = await req.json();
     const id = crypto.randomUUID();
     const slug = body.slug ? body.slug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-') : null;
+    const serialNumber = body.serial_number && String(body.serial_number).trim()
+      ? String(body.serial_number).trim()
+      : `AST-${Date.now().toString(36).toUpperCase()}-${id.slice(0, 4).toUpperCase()}`;
     
     await query(
       `INSERT INTO assets (id, name, slug, description, serial_number, qr_code, rental_rate, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, body.name, slug, body.description || null, body.serial_number || null, body.qr_code || null, Number(body.rental_rate) || 0, body.status || 'available']
+      [id, body.name, slug, body.description || null, serialNumber, body.qr_code || null, Number(body.rental_rate) || 0, body.status || 'available']
     );
     
     const rows = await query(`SELECT * FROM assets WHERE id = ?`, [id]);

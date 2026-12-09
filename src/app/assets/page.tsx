@@ -30,6 +30,26 @@ import AssetQrModal from '@/components/AssetQrModal';
 import QrScannerModal, { ScannedAssetData } from '@/components/QrScannerModal';
 import AssetExcelImportModal from '@/components/AssetExcelImportModal';
 
+function generateSerialNumber(): string {
+  const ts = Date.now().toString(36).toUpperCase().slice(-5);
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `AST-${ts}-${rand}`;
+}
+
+function buildAssetDescription(meta: {
+  brand: string;
+  purchased_from: string;
+  quantity: number;
+  notes: string;
+}): string {
+  const parts: string[] = [];
+  if (meta.brand.trim()) parts.push(`Brand: ${meta.brand.trim()}`);
+  if (meta.purchased_from.trim()) parts.push(`Purchased From: ${meta.purchased_from.trim()}`);
+  if (meta.quantity > 1) parts.push(`Quantity: ${meta.quantity}`);
+  const metaLine = parts.join(' | ');
+  return [metaLine, meta.notes.trim()].filter(Boolean).join('\n');
+}
+
 function parseAssetMeta(description?: string | null): {
   brand: string;
   purchasedFrom: string;
@@ -113,6 +133,10 @@ export default function AssetsPage() {
     qr_code: '',
     rental_rate: 0,
     status: 'available' as AssetStatus,
+    quantity: 1,
+    brand: '',
+    purchased_from: '',
+    notes: '',
     description: ''
   });
 
@@ -175,10 +199,14 @@ export default function AssetsPage() {
     setAssetForm({
       name: '',
       slug: '',
-      serial_number: '',
+      serial_number: generateSerialNumber(),
       qr_code: qrParam.trim(),
       rental_rate: 0,
       status: 'available',
+      quantity: 1,
+      brand: '',
+      purchased_from: '',
+      notes: '',
       description: ''
     });
     setShowAssetModal(true);
@@ -198,16 +226,31 @@ export default function AssetsPage() {
   const handleSaveAsset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assetForm.name.trim()) return alert('Please enter asset name.');
-    if (assetForm.rental_rate <= 0) return alert('Rental rate must be greater than 0.');
+    if (assetForm.rental_rate < 0) return alert('Rental rate cannot be negative.');
+
+    const payload = {
+      name: assetForm.name.trim(),
+      slug: assetForm.slug,
+      serial_number: assetForm.serial_number.trim() || generateSerialNumber(),
+      qr_code: assetForm.qr_code,
+      rental_rate: Number(assetForm.rental_rate) || 0,
+      status: assetForm.status,
+      description: buildAssetDescription({
+        brand: assetForm.brand,
+        purchased_from: assetForm.purchased_from,
+        quantity: Number(assetForm.quantity) || 1,
+        notes: assetForm.notes,
+      }),
+    };
 
     try {
       if (selectedAsset) {
         // Update
-        const updated = await db.updateAsset(selectedAsset.id, assetForm);
+        const updated = await db.updateAsset(selectedAsset.id, payload);
         setAssets(prev => prev.map(a => a.id === selectedAsset.id ? updated : a));
       } else {
         // Create
-        const created = await db.saveAsset(assetForm);
+        const created = await db.saveAsset(payload);
         setAssets(prev => [...prev, created]);
       }
       setShowAssetModal(false);
@@ -321,10 +364,14 @@ export default function AssetsPage() {
     setAssetForm({
       name: '',
       slug: '',
-      serial_number: '',
+      serial_number: generateSerialNumber(),
       qr_code: '',
       rental_rate: 0,
       status: 'available',
+      quantity: 1,
+      brand: '',
+      purchased_from: '',
+      notes: '',
       description: ''
     });
   };
@@ -350,14 +397,19 @@ export default function AssetsPage() {
 
   // Open Edit Asset Modal
   const openEditAsset = (asset: Asset) => {
+    const meta = parseAssetMeta(asset.description);
     setSelectedAsset(asset);
     setAssetForm({
       name: asset.name,
       slug: asset.slug || '',
-      serial_number: asset.serial_number || '',
+      serial_number: asset.serial_number || generateSerialNumber(),
       qr_code: asset.qr_code || '',
       rental_rate: asset.rental_rate,
       status: asset.status,
+      quantity: Math.max(1, parseInt(meta.quantity, 10) || 1),
+      brand: meta.brand,
+      purchased_from: meta.purchasedFrom,
+      notes: meta.notes,
       description: asset.description || ''
     });
     setShowAssetModal(true);
@@ -1016,26 +1068,63 @@ export default function AssetsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                      Serial Number
+                      Quantity (Qty)
                     </label>
                     <input
-                      type="text"
-                      placeholder="e.g. CAT-8821"
-                      value={assetForm.serial_number}
-                      onChange={(e) => setAssetForm(prev => ({ ...prev, serial_number: e.target.value }))}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all placeholder:text-slate-400"
+                      type="number"
+                      min="1"
+                      value={assetForm.quantity}
+                      onChange={(e) => setAssetForm(prev => ({ ...prev, quantity: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                      Daily Rental Rate (₹) *
+                      Brand
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Sony, Godox"
+                      value={assetForm.brand}
+                      onChange={(e) => setAssetForm(prev => ({ ...prev, brand: e.target.value }))}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all placeholder:text-slate-400"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Purchased From
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. ImagePro Kochi"
+                    value={assetForm.purchased_from}
+                    onChange={(e) => setAssetForm(prev => ({ ...prev, purchased_from: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                      Serial Number (Auto)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Auto-generated"
+                      value={assetForm.serial_number}
+                      onChange={(e) => setAssetForm(prev => ({ ...prev, serial_number: e.target.value }))}
+                      className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all placeholder:text-slate-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                      Daily Rate (₹)
                     </label>
                     <input
                       type="number"
-                      required
-                      min="1"
+                      min="0"
                       placeholder="e.g. 250"
-                      value={assetForm.rental_rate || ''}
+                      value={assetForm.rental_rate}
                       onChange={(e) => setAssetForm(prev => ({ ...prev, rental_rate: Number(e.target.value) || 0 }))}
                       className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all placeholder:text-slate-400"
                     />
@@ -1077,13 +1166,13 @@ export default function AssetsPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                    Description / Specifications
+                    Notes
                   </label>
                   <textarea
                     rows={3}
                     placeholder="Enter details, model, accessories included..."
-                    value={assetForm.description}
-                    onChange={(e) => setAssetForm(prev => ({ ...prev, description: e.target.value }))}
+                    value={assetForm.notes}
+                    onChange={(e) => setAssetForm(prev => ({ ...prev, notes: e.target.value }))}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all placeholder:text-slate-400"
                   />
                 </div>
@@ -1351,10 +1440,14 @@ export default function AssetsPage() {
             setAssetForm({
               name: data.name || '',
               slug: '',
-              serial_number: data.serial_number || '',
+              serial_number: data.serial_number || generateSerialNumber(),
               qr_code: data.rawCode || '',
               rental_rate: data.rental_rate || 0,
               status: 'available',
+              quantity: 1,
+              brand: '',
+              purchased_from: '',
+              notes: data.description || '',
               description: data.description || ''
             });
             setShowAssetModal(true);

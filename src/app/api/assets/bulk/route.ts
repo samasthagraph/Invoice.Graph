@@ -34,6 +34,10 @@ export async function POST(req: Request) {
         const slug = item.slug
           ? String(item.slug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-')
           : null;
+        const serialNumber =
+          item.serial_number && String(item.serial_number).trim()
+            ? String(item.serial_number).trim()
+            : `AST-${Date.now().toString(36).toUpperCase()}-${id.slice(0, 4).toUpperCase()}`;
 
         placeholders.push('(?, ?, ?, ?, ?, ?, ?, ?)');
         values.push(
@@ -41,7 +45,7 @@ export async function POST(req: Request) {
           String(item.name).trim(),
           slug,
           item.description ? String(item.description).trim() : null,
-          item.serial_number ? String(item.serial_number).trim() : null,
+          serialNumber,
           item.qr_code ? String(item.qr_code).trim() : null,
           Number(item.rental_rate) || 0,
           item.status || 'available'
