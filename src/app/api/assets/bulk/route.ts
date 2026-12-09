@@ -66,3 +66,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
+
+export async function DELETE(req: Request) {
+  try {
+    const body = await req.json();
+    const ids: string[] = Array.isArray(body?.ids) ? body.ids.filter(Boolean) : [];
+
+    if (ids.length === 0) {
+      return NextResponse.json({ error: 'No asset IDs provided' }, { status: 400 });
+    }
+
+    const placeholders = ids.map(() => '?').join(', ');
+    await query(`DELETE FROM assets WHERE id IN (${placeholders})`, ids);
+
+    return NextResponse.json({ success: true, count: ids.length });
+  } catch (err: any) {
+    console.error('API assets bulk DELETE error:', err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}

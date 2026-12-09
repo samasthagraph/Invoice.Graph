@@ -592,7 +592,15 @@ export default function AssetsPage() {
                       if (!window.confirm(`Delete ${selectedAssetIds.length} selected asset(s)?`)) return;
                       try {
                         setBulkDeleting(true);
-                        await Promise.all(selectedAssetIds.map((id) => db.deleteAsset(id)));
+                        const res = await fetch('/api/assets/bulk', {
+                          method: 'DELETE',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ ids: selectedAssetIds }),
+                        });
+                        if (!res.ok) {
+                          const data = await res.json().catch(() => ({}));
+                          throw new Error(data.error || 'Bulk delete failed');
+                        }
                         setSelectedAssetIds([]);
                         await loadData();
                       } catch (err) {
