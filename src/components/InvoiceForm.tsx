@@ -395,8 +395,63 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
       </div>
 
       {/* Program / Project Description section */}
-      <div className="border-t border-slate-100 pt-5">
-        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Program / Project Description</label>
+      <div className="border-t border-slate-100 pt-5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Program / Project Description</label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-400 mr-1">Event Duration:</span>
+            {[1, 2, 3, 4, 5].map((days) => {
+              const label = `${days} ${days === 1 ? 'Day' : 'Days'}`;
+              const isActive = (formData.project_description || '').includes(`Event Duration: ${label}`);
+              return (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => {
+                    setFormData((prev: any) => {
+                      const current = (prev.project_description || '')
+                        .replace(/\s*\|?\s*Event Duration:\s*\d+\s*Days?/gi, '')
+                        .trim();
+                      const tag = `Event Duration: ${label}`;
+                      return {
+                        ...prev,
+                        project_description: current ? `${current} | ${tag}` : tag,
+                      };
+                    });
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-600'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+            <input
+              type="number"
+              min={1}
+              placeholder="Days"
+              onChange={(e) => {
+                const days = parseInt(e.target.value, 10);
+                if (!days || days < 1) return;
+                const label = `${days} ${days === 1 ? 'Day' : 'Days'}`;
+                setFormData((prev: any) => {
+                  const current = (prev.project_description || '')
+                    .replace(/\s*\|?\s*Event Duration:\s*\d+\s*Days?/gi, '')
+                    .trim();
+                  const tag = `Event Duration: ${label}`;
+                  return {
+                    ...prev,
+                    project_description: current ? `${current} | ${tag}` : tag,
+                  };
+                });
+              }}
+              className="w-16 px-2 py-1 text-[11px] bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+        </div>
         <textarea
           rows={2}
           placeholder="e.g. Scope of deliverables, coaching package duration, or project billing summary..."
