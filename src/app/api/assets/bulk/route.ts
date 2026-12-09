@@ -13,7 +13,6 @@ interface BulkAssetInput {
 
 export async function POST(req: Request) {
   try {
-    await runAutoMigrations();
     const body = await req.json();
     const items: BulkAssetInput[] = Array.isArray(body?.items) ? body.items : [];
 

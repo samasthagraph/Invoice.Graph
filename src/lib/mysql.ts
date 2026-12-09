@@ -39,9 +39,9 @@ function createPool(): mysql.Pool | null {
         rejectUnauthorized: false
       },
       waitForConnections: true,
-      connectionLimit: 10,
-      maxIdle: 10,
-      idleTimeout: 60000,
+      connectionLimit: 3,
+      maxIdle: 2,
+      idleTimeout: 15000,
       queueLimit: 0,
       enableKeepAlive: true,
       keepAliveInitialDelay: 0,
@@ -56,9 +56,9 @@ function createPool(): mysql.Pool | null {
         rejectUnauthorized: false
       },
       waitForConnections: true,
-      connectionLimit: 10,
-      maxIdle: 10,
-      idleTimeout: 60000,
+      connectionLimit: 3,
+      maxIdle: 2,
+      idleTimeout: 15000,
       queueLimit: 0,
       enableKeepAlive: true,
       connectTimeout: 5000
