@@ -21,8 +21,10 @@ import {
   RotateCcw,
   X,
   QrCode,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Download
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { db } from '@/lib/db';
 import { Asset, RentalRecord, Client, AssetStatus, RentalStatus, CompanySettings } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -477,6 +479,42 @@ export default function AssetsPage() {
     new Set(assets.map((a) => parseAssetMeta(a.description).purchasedFrom).filter(Boolean))
   ).sort();
 
+  const handleExportExcel = () => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const exportRows = filteredAssets.map((asset) => {
+      const meta = parseAssetMeta(asset.description);
+      const qrValue = asset.qr_code || (origin ? `${origin}/assets/${asset.slug || asset.id}` : asset.id);
+      return {
+        'Asset Name': asset.name,
+        Quantity: Number(meta.quantity) || 1,
+        Brand: meta.brand || '',
+        'Purchased From': meta.purchasedFrom || '',
+        'Serial Number': asset.serial_number || '',
+        'QR Code': qrValue,
+        'Daily Rate': Number(asset.rental_rate) || 0,
+        Status: asset.status,
+        Notes: meta.notes || '',
+      };
+    });
+
+    const ws = XLSX.utils.json_to_sheet(exportRows);
+    ws['!cols'] = [
+      { wch: 28 },
+      { wch: 10 },
+      { wch: 16 },
+      { wch: 22 },
+      { wch: 20 },
+      { wch: 42 },
+      { wch: 12 },
+      { wch: 14 },
+      { wch: 36 },
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Assets');
+    const dateStr = new Date().toISOString().split('T')[0];
+    XLSX.writeFile(wb, `assets_export_${dateStr}.xlsx`);
+  };
+
   // Filter Assets
   const filteredAssets = assets.filter(a => {
     const meta = parseAssetMeta(a.description);
@@ -565,6 +603,14 @@ export default function AssetsPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={handleExportExcel}
+            disabled={filteredAssets.length === 0}
+            className="inline-flex items-center justify-center px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-700 text-sm font-semibold rounded-xl transition-all shadow-sm cursor-pointer"
+          >
+            <Download className="mr-1.5 h-4 w-4" />
+            Export Excel
+          </button>
           <button
             onClick={() => setShowExcelImportModal(true)}
             className="inline-flex items-center justify-center px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md cursor-pointer"
