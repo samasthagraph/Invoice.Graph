@@ -1,0 +1,59 @@
+import { NextResponse } from 'next/server';
+import { query, runAutoMigrations } from '@/lib/mysql';
+
+interface BulkAssetInput {
+  name: string;
+  slug?: string | null;
+  description?: string | null;
+  serial_number?: string | null;
+  qr_code?: string | null;
+  rental_rate?: number;
+  status?: string;
+}
+
+export async function POST(req: Request) {
+  try {
+    await runAutoMigrations();
+    const body = await req.json();
+    const items: BulkAssetInput[] = Array.isArray(body?.items) ? body.items : [];
+
+    if (items.length === 0) {
+      return NextResponse.json({ error: 'No assets provided for import' }, { status: 400 });
+    }
+
+    const insertedIds: string[] = [];
+
+    for (const item of items) {
+      if (!item.name || !String(item.name).trim()) continue;
+      const id = crypto.randomUUID();
+      const slug = item.slug
+        ? String(item.slug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-')
+        : null;
+
+      await query(
+        `INSERT INTO assets (id, name, slug, description, serial_number, qr_code, rental_rate, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          String(item.name).trim(),
+          slug,
+          item.description ? String(item.description).trim() : null,
+          item.serial_number ? String(item.serial_number).trim() : null,
+          item.qr_code ? String(item.qr_code).trim() : null,
+          Number(item.rental_rate) || 0,
+          item.status || 'available',
+        ]
+      );
+      insertedIds.push(id);
+    }
+
+    return NextResponse.json({
+      success: true,
+      count: insertedIds.length,
+      ids: insertedIds,
+    });
+  } catch (err: any) {
+    console.error('API assets bulk POST error:', err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}

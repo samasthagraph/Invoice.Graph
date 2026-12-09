@@ -20,13 +20,15 @@ import {
   PackageCheck,
   RotateCcw,
   X,
-  QrCode
+  QrCode,
+  FileSpreadsheet
 } from 'lucide-react';
 import { db } from '@/lib/db';
 import { Asset, RentalRecord, Client, AssetStatus, RentalStatus, CompanySettings } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import AssetQrModal from '@/components/AssetQrModal';
 import QrScannerModal, { ScannedAssetData } from '@/components/QrScannerModal';
+import AssetExcelImportModal from '@/components/AssetExcelImportModal';
 
 export default function AssetsPage() {
   const router = useRouter();
@@ -39,6 +41,7 @@ export default function AssetsPage() {
   const [loading, setLoading] = useState(true);
   const [qrAsset, setQrAsset] = useState<Asset | null>(null);
   const [showScannerModal, setShowScannerModal] = useState(false);
+  const [showExcelImportModal, setShowExcelImportModal] = useState(false);
 
   // Tabs: 'inventory' | 'rentals'
   const [activeTab, setActiveTab] = useState<'inventory' | 'rentals'>('inventory');
@@ -451,6 +454,13 @@ export default function AssetsPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => setShowExcelImportModal(true)}
+            className="inline-flex items-center justify-center px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md cursor-pointer"
+          >
+            <FileSpreadsheet className="mr-1.5 h-4 w-4" />
+            Import Excel
+          </button>
           <button
             onClick={() => setShowScannerModal(true)}
             className="inline-flex items-center justify-center px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition-all shadow-md cursor-pointer"
@@ -1192,6 +1202,12 @@ export default function AssetsPage() {
           }}
         />
       )}
+
+      <AssetExcelImportModal
+        isOpen={showExcelImportModal}
+        onClose={() => setShowExcelImportModal(false)}
+        onImported={loadData}
+      />
 
     </div>
   );
