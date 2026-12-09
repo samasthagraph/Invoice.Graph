@@ -90,6 +90,8 @@ export default function AssetsPage() {
   const [assetStatusFilter, setAssetStatusFilter] = useState<'all' | AssetStatus>('all');
   const [assetBrandFilter, setAssetBrandFilter] = useState<string>('all');
   const [assetVendorFilter, setAssetVendorFilter] = useState<string>('all');
+  const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [rentalSearch, setRentalSearch] = useState('');
   const [rentalStatusFilter, setRentalStatusFilter] = useState<'all' | RentalStatus | 'overdue'>('all');
 
@@ -582,6 +584,30 @@ export default function AssetsPage() {
                 />
               </div>
               <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                {selectedAssetIds.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={bulkDeleting}
+                    onClick={async () => {
+                      if (!window.confirm(`Delete ${selectedAssetIds.length} selected asset(s)?`)) return;
+                      try {
+                        setBulkDeleting(true);
+                        await Promise.all(selectedAssetIds.map((id) => db.deleteAsset(id)));
+                        setSelectedAssetIds([]);
+                        await loadData();
+                      } catch (err) {
+                        console.error('Bulk delete failed:', err);
+                        alert('Failed to delete some selected assets.');
+                      } finally {
+                        setBulkDeleting(false);
+                      }
+                    }}
+                    className="inline-flex items-center px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                    {bulkDeleting ? 'Deleting...' : `Delete Selected (${selectedAssetIds.length})`}
+                  </button>
+                )}
                 <select
                   value={assetBrandFilter}
                   onChange={(e) => setAssetBrandFilter(e.target.value)}
@@ -627,6 +653,24 @@ export default function AssetsPage() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50/50 text-[10px] font-extrabold uppercase text-slate-400 border-b border-slate-100">
+                      <th className="px-4 py-4 w-10">
+                        <input
+                          type="checkbox"
+                          checked={
+                            filteredAssets.length > 0 &&
+                            filteredAssets.every((a) => selectedAssetIds.includes(a.id))
+                          }
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedAssetIds(filteredAssets.map((a) => a.id));
+                            } else {
+                              setSelectedAssetIds([]);
+                            }
+                          }}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          title="Select all visible assets"
+                        />
+                      </th>
                       <th className="px-4 py-4">Asset Name</th>
                       <th className="px-3 py-4">Qty</th>
                       <th className="px-4 py-4">Brand</th>
@@ -641,7 +685,21 @@ export default function AssetsPage() {
                     {filteredAssets.map((asset) => {
                       const meta = parseAssetMeta(asset.description);
                       return (
-                      <tr key={asset.id} className="hover:bg-slate-50/30 transition-colors group">
+                      <tr key={asset.id} className={`hover:bg-slate-50/30 transition-colors group ${selectedAssetIds.includes(asset.id) ? 'bg-indigo-50/40' : ''}`}>
+                        <td className="px-4 py-4">
+                          <input
+                            type="checkbox"
+                            checked={selectedAssetIds.includes(asset.id)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedAssetIds((prev) => [...prev, asset.id]);
+                              } else {
+                                setSelectedAssetIds((prev) => prev.filter((id) => id !== asset.id));
+                              }
+                            }}
+                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          />
+                        </td>
                         <td className="px-4 py-4">
                           <div className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
                             {asset.name}
