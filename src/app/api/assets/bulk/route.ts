@@ -17,23 +17,27 @@ export async function POST(req: Request) {
     const body = await req.json();
     const items: BulkAssetInput[] = Array.isArray(body?.items) ? body.items : [];
 
-    if (items.length === 0) {
+    const validItems = items.filter((item) => item?.name && String(item.name).trim());
+    if (validItems.length === 0) {
       return NextResponse.json({ error: 'No assets provided for import' }, { status: 400 });
     }
 
     const insertedIds: string[] = [];
+    const CHUNK_SIZE = 50;
 
-    for (const item of items) {
-      if (!item.name || !String(item.name).trim()) continue;
-      const id = crypto.randomUUID();
-      const slug = item.slug
-        ? String(item.slug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-')
-        : null;
+    for (let i = 0; i < validItems.length; i += CHUNK_SIZE) {
+      const chunk = validItems.slice(i, i + CHUNK_SIZE);
+      const placeholders: string[] = [];
+      const values: any[] = [];
 
-      await query(
-        `INSERT INTO assets (id, name, slug, description, serial_number, qr_code, rental_rate, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
+      for (const item of chunk) {
+        const id = crypto.randomUUID();
+        const slug = item.slug
+          ? String(item.slug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-')
+          : null;
+
+        placeholders.push('(?, ?, ?, ?, ?, ?, ?, ?)');
+        values.push(
           id,
           String(item.name).trim(),
           slug,
@@ -41,10 +45,16 @@ export async function POST(req: Request) {
           item.serial_number ? String(item.serial_number).trim() : null,
           item.qr_code ? String(item.qr_code).trim() : null,
           Number(item.rental_rate) || 0,
-          item.status || 'available',
-        ]
+          item.status || 'available'
+        );
+        insertedIds.push(id);
+      }
+
+      await query(
+        `INSERT INTO assets (id, name, slug, description, serial_number, qr_code, rental_rate, status)
+         VALUES ${placeholders.join(', ')}`,
+        values
       );
-      insertedIds.push(id);
     }
 
     return NextResponse.json({
