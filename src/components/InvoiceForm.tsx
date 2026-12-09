@@ -31,6 +31,7 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
 
   const [catalogItems, setCatalogItems] = useState<{ description: string, unit_price: number, tax_rate: number, discount_rate: number }[]>([]);
   const [focusedRowIdx, setFocusedRowIdx] = useState<number | null>(null);
+  const eventDaysRef = React.useRef<number>(1);
 
   // Load clients, companies, and catalog on mount
   useEffect(() => {
@@ -134,6 +135,61 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
         { description: '', quantity: 1, unit_price: 0, tax_rate: 18, discount_rate: 0, total: 0 }
       ]
     }));
+  };
+
+  const handleEventDurationChange = (newDays: number) => {
+    if (!newDays || newDays < 1) return;
+    const oldDays = eventDaysRef.current || 1;
+    eventDaysRef.current = newDays;
+    const label = `${newDays} ${newDays === 1 ? 'Day' : 'Days'}`;
+    const factor = newDays / oldDays;
+
+    setFormData((prev: any) => {
+      const currentDesc = (prev.project_description || '')
+        .replace(/\s*\|?\s*Event Duration:\s*\d+\s*Days?/gi, '')
+        .trim();
+      const tag = `Event Duration: ${label}`;
+      const nextDesc = currentDesc ? `${currentDesc} | ${tag}` : tag;
+
+      let subtotal = 0;
+      let taxTotal = 0;
+      let discountTotal = 0;
+
+      const updatedItems = (prev.items || []).map((item: any) => {
+        const qty = Number(item.quantity) || 0;
+        const scaledPrice = Math.round(((Number(item.unit_price) || 0) * factor) * 100) / 100;
+        const tax = prev.tax_enabled !== false ? (Number(item.tax_rate) || 0) : 0;
+        const disc = Number(item.discount_rate) || 0;
+
+        const baseAmount = qty * scaledPrice;
+        const discountAmount = baseAmount * (disc / 100);
+        const taxableAmount = baseAmount - discountAmount;
+        const taxAmount = taxableAmount * (tax / 100);
+        const itemTotal = taxableAmount + taxAmount;
+
+        subtotal += baseAmount;
+        discountTotal += discountAmount;
+        taxTotal += taxAmount;
+
+        return {
+          ...item,
+          unit_price: scaledPrice,
+          total: itemTotal,
+        };
+      });
+
+      const grandTotal = subtotal - discountTotal + taxTotal;
+
+      return {
+        ...prev,
+        project_description: nextDesc,
+        items: updatedItems,
+        subtotal,
+        discount_total: discountTotal,
+        tax_total: taxTotal,
+        grand_total: grandTotal,
+      };
+    });
   };
 
   // Remove item row
@@ -407,18 +463,7 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
                 <button
                   key={days}
                   type="button"
-                  onClick={() => {
-                    setFormData((prev: any) => {
-                      const current = (prev.project_description || '')
-                        .replace(/\s*\|?\s*Event Duration:\s*\d+\s*Days?/gi, '')
-                        .trim();
-                      const tag = `Event Duration: ${label}`;
-                      return {
-                        ...prev,
-                        project_description: current ? `${current} | ${tag}` : tag,
-                      };
-                    });
-                  }}
+                  onClick={() => handleEventDurationChange(days)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                     isActive
                       ? 'bg-indigo-600 text-white shadow-sm'
@@ -435,18 +480,7 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
               placeholder="Days"
               onChange={(e) => {
                 const days = parseInt(e.target.value, 10);
-                if (!days || days < 1) return;
-                const label = `${days} ${days === 1 ? 'Day' : 'Days'}`;
-                setFormData((prev: any) => {
-                  const current = (prev.project_description || '')
-                    .replace(/\s*\|?\s*Event Duration:\s*\d+\s*Days?/gi, '')
-                    .trim();
-                  const tag = `Event Duration: ${label}`;
-                  return {
-                    ...prev,
-                    project_description: current ? `${current} | ${tag}` : tag,
-                  };
-                });
+                if (days && days >= 1) handleEventDurationChange(days);
               }}
               className="w-16 px-2 py-1 text-[11px] bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-indigo-500"
             />
