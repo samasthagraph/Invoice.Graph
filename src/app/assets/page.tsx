@@ -30,6 +30,45 @@ import AssetQrModal from '@/components/AssetQrModal';
 import QrScannerModal, { ScannedAssetData } from '@/components/QrScannerModal';
 import AssetExcelImportModal from '@/components/AssetExcelImportModal';
 
+function parseAssetMeta(description?: string | null): {
+  brand: string;
+  purchasedFrom: string;
+  quantity: string;
+  notes: string;
+} {
+  if (!description) {
+    return { brand: '', purchasedFrom: '', quantity: '1', notes: '' };
+  }
+  const lines = description.split('\n');
+  const firstLine = lines[0] || '';
+  const hasMetaPrefix =
+    firstLine.includes('Brand:') ||
+    firstLine.includes('Purchased From:') ||
+    firstLine.includes('Quantity:');
+
+  if (!hasMetaPrefix) {
+    return { brand: '', purchasedFrom: '', quantity: '1', notes: description.trim() };
+  }
+
+  let brand = '';
+  let purchasedFrom = '';
+  let quantity = '1';
+
+  const parts = firstLine.split('|').map((p) => p.trim());
+  for (const part of parts) {
+    if (part.startsWith('Brand:')) {
+      brand = part.replace(/^Brand:\s*/i, '').trim();
+    } else if (part.startsWith('Purchased From:')) {
+      purchasedFrom = part.replace(/^Purchased From:\s*/i, '').trim();
+    } else if (part.startsWith('Quantity:')) {
+      quantity = part.replace(/^Quantity:\s*/i, '').trim() || '1';
+    }
+  }
+
+  const notes = lines.slice(1).join('\n').trim();
+  return { brand, purchasedFrom, quantity, notes };
+}
+
 export default function AssetsPage() {
   const router = useRouter();
   
@@ -49,6 +88,8 @@ export default function AssetsPage() {
   // Search & Filter State
   const [assetSearch, setAssetSearch] = useState('');
   const [assetStatusFilter, setAssetStatusFilter] = useState<'all' | AssetStatus>('all');
+  const [assetBrandFilter, setAssetBrandFilter] = useState<string>('all');
+  const [assetVendorFilter, setAssetVendorFilter] = useState<string>('all');
   const [rentalSearch, setRentalSearch] = useState('');
   const [rentalStatusFilter, setRentalStatusFilter] = useState<'all' | RentalStatus | 'overdue'>('all');
 
@@ -373,14 +414,30 @@ export default function AssetsPage() {
     router.push(`/documents/create?${query.toString()}`);
   };
 
+  // Unique Brands & Vendors for filters
+  const uniqueBrands = Array.from(
+    new Set(assets.map((a) => parseAssetMeta(a.description).brand).filter(Boolean))
+  ).sort();
+
+  const uniqueVendors = Array.from(
+    new Set(assets.map((a) => parseAssetMeta(a.description).purchasedFrom).filter(Boolean))
+  ).sort();
+
   // Filter Assets
   const filteredAssets = assets.filter(a => {
+    const meta = parseAssetMeta(a.description);
+    const q = assetSearch.toLowerCase();
     const matchesSearch = 
-      a.name.toLowerCase().includes(assetSearch.toLowerCase()) || 
-      (a.serial_number || '').toLowerCase().includes(assetSearch.toLowerCase()) ||
-      (a.description || '').toLowerCase().includes(assetSearch.toLowerCase());
+      a.name.toLowerCase().includes(q) || 
+      (a.serial_number || '').toLowerCase().includes(q) ||
+      (a.description || '').toLowerCase().includes(q) ||
+      meta.brand.toLowerCase().includes(q) ||
+      meta.purchasedFrom.toLowerCase().includes(q) ||
+      meta.notes.toLowerCase().includes(q);
     const matchesStatus = assetStatusFilter === 'all' || a.status === assetStatusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesBrand = assetBrandFilter === 'all' || meta.brand === assetBrandFilter;
+    const matchesVendor = assetVendorFilter === 'all' || meta.purchasedFrom === assetVendorFilter;
+    return matchesSearch && matchesStatus && matchesBrand && matchesVendor;
   });
 
   // Filter Rentals
@@ -524,14 +581,33 @@ export default function AssetsPage() {
                   className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all placeholder:text-slate-400"
                 />
               </div>
-              <div className="flex items-center space-x-3 w-full md:w-auto">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Filter status</span>
+              <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                <select
+                  value={assetBrandFilter}
+                  onChange={(e) => setAssetBrandFilter(e.target.value)}
+                  className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-600 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                >
+                  <option value="all">All Brands</option>
+                  {uniqueBrands.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+                <select
+                  value={assetVendorFilter}
+                  onChange={(e) => setAssetVendorFilter(e.target.value)}
+                  className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-600 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                >
+                  <option value="all">All Purchased From</option>
+                  {uniqueVendors.map((v) => (
+                    <option key={v} value={v}>{v}</option>
+                  ))}
+                </select>
                 <select
                   value={assetStatusFilter}
                   onChange={(e) => setAssetStatusFilter(e.target.value as any)}
                   className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-600 focus:outline-none focus:border-indigo-500 cursor-pointer"
                 >
-                  <option value="all">All Assets</option>
+                  <option value="all">All Status</option>
                   <option value="available">Available</option>
                   <option value="rented">Rented</option>
                   <option value="maintenance">Maintenance</option>
@@ -551,34 +627,50 @@ export default function AssetsPage() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50/50 text-[10px] font-extrabold uppercase text-slate-400 border-b border-slate-100">
-                      <th className="px-6 py-4">Asset Details</th>
-                      <th className="px-6 py-4">Serial Number</th>
-                      <th className="px-6 py-4">Daily Rental Rate</th>
-                      <th className="px-6 py-4">Status</th>
-                      <th className="px-6 py-4 text-right">Actions</th>
+                      <th className="px-4 py-4">Asset Name</th>
+                      <th className="px-3 py-4">Qty</th>
+                      <th className="px-4 py-4">Brand</th>
+                      <th className="px-4 py-4">Purchased From</th>
+                      <th className="px-4 py-4">Notes</th>
+                      <th className="px-4 py-4">Daily Rate</th>
+                      <th className="px-4 py-4">Status</th>
+                      <th className="px-4 py-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
-                    {filteredAssets.map((asset) => (
+                    {filteredAssets.map((asset) => {
+                      const meta = parseAssetMeta(asset.description);
+                      return (
                       <tr key={asset.id} className="hover:bg-slate-50/30 transition-colors group">
-                        <td className="px-6 py-4.5">
+                        <td className="px-4 py-4">
                           <div className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
                             {asset.name}
                           </div>
-                          {asset.description && (
-                            <div className="text-xs text-slate-400 mt-0.5 line-clamp-1 max-w-sm">
-                              {asset.description}
+                          {asset.serial_number && (
+                            <div className="font-mono text-[11px] text-slate-400 mt-0.5">
+                              SN: {asset.serial_number}
                             </div>
                           )}
                         </td>
-                        <td className="px-6 py-4.5 font-mono text-xs text-slate-500 font-bold">
-                          {asset.serial_number || '—'}
+                        <td className="px-3 py-4 text-xs font-bold text-slate-700">
+                          {meta.quantity}
                         </td>
-                        <td className="px-6 py-4.5 font-bold text-slate-800">
+                        <td className="px-4 py-4 text-xs font-medium text-slate-700">
+                          {meta.brand || '—'}
+                        </td>
+                        <td className="px-4 py-4 text-xs text-slate-600">
+                          {meta.purchasedFrom || '—'}
+                        </td>
+                        <td className="px-4 py-4 text-xs text-slate-500 max-w-xs">
+                          <div className="line-clamp-2" title={meta.notes || ''}>
+                            {meta.notes || '—'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 font-bold text-slate-800 whitespace-nowrap">
                           {formatCurrency(asset.rental_rate)}
                           <span className="text-[10px] text-slate-400 font-medium ml-1">/ day</span>
                         </td>
-                        <td className="px-6 py-4.5">
+                        <td className="px-4 py-4">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
                             asset.status === 'available'
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
@@ -649,7 +741,8 @@ export default function AssetsPage() {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
