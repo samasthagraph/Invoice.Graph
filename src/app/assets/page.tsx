@@ -838,7 +838,7 @@ export default function AssetsPage() {
                         <td className="px-4 py-4">
                           <button
                             type="button"
-                            onClick={() => router.push(`/assets/${asset.id}`)}
+                            onClick={() => router.push(`/assets/${asset.slug || asset.id}`)}
                             className="font-bold text-slate-900 group-hover:text-indigo-600 hover:underline transition-colors text-left cursor-pointer"
                             title="View asset details & rental tracking history"
                           >
