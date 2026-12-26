@@ -1121,7 +1121,7 @@ export default function AssetsPage() {
       {/* ========================================== */}
       {showAssetModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <h2 className="font-extrabold text-slate-900 tracking-tight text-lg">
                 {selectedAsset ? 'Modify Asset Details' : 'Add Equipment Asset'}
@@ -1238,37 +1238,32 @@ export default function AssetsPage() {
                     Asset Condition Status
                   </label>
                   <select
-                    value={assetForm.status}
-                    onChange={(e) => setAssetForm(prev => ({ ...prev, status: e.target.value as any }))}
+                    value={assetForm.not_for_rent ? 'non_rentable' : assetForm.status}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'non_rentable') {
+                        setAssetForm((prev) => ({
+                          ...prev,
+                          not_for_rent: true,
+                          status: 'available',
+                          rental_rate: 0,
+                        }));
+                      } else {
+                        setAssetForm((prev) => ({
+                          ...prev,
+                          not_for_rent: false,
+                          status: val as AssetStatus,
+                        }));
+                      }
+                    }}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all cursor-pointer"
                   >
                     <option value="available">Available (Ready for Rent)</option>
                     <option value="rented">Rented (Currently checked out)</option>
                     <option value="maintenance">Maintenance (In repairs)</option>
+                    <option value="non_rentable">Not for Rent (Internal Asset)</option>
                   </select>
                 </div>
-                <label className="flex items-center gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={assetForm.not_for_rent}
-                    onChange={(e) =>
-                      setAssetForm((prev) => ({
-                        ...prev,
-                        not_for_rent: e.target.checked,
-                        rental_rate: e.target.checked ? 0 : prev.rental_rate,
-                      }))
-                    }
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">
-                      Not for Rent (Internal / Non-Rentable Asset)
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      Check this if this asset is only for internal tracking and not rented out.
-                    </div>
-                  </div>
-                </label>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                     Notes
@@ -1307,7 +1302,7 @@ export default function AssetsPage() {
       {/* ========================================== */}
       {showCheckoutModal && checkoutAsset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div>
                 <h2 className="font-extrabold text-slate-900 tracking-tight text-lg">Check Out Asset</h2>
@@ -1428,7 +1423,7 @@ export default function AssetsPage() {
       {/* ========================================== */}
       {showCheckinModal && activeCheckinRental && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div>
                 <h2 className="font-extrabold text-slate-900 tracking-tight text-lg">Check In / Return Equipment</h2>
