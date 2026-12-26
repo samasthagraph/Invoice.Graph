@@ -67,13 +67,21 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
   useEffect(() => {
     const days = eventDays || 1;
     const base = calculateTotals(formData.items, formData.tax_enabled !== false);
+    const scaledItems = base.items.map((item: any) => ({
+      ...item,
+      total: Math.round((Number(item.total) || 0) * days * 100) / 100,
+    }));
     const subtotal = base.subtotal * days;
     const tax_total = base.tax_total * days;
     const discount_total = base.discount_total * days;
     const grand_total = base.grand_total * days;
     
     // Simple check to prevent infinite loop
+    const itemsMatch =
+      formData.items.length === scaledItems.length &&
+      formData.items.every((it: any, idx: number) => it.total === scaledItems[idx].total);
     const totalsMatch = 
+      itemsMatch &&
       formData.subtotal === subtotal &&
       formData.tax_total === tax_total &&
       formData.discount_total === discount_total &&
@@ -82,6 +90,7 @@ export default function InvoiceForm({ formData, setFormData, onSave, isSaving, c
     if (!totalsMatch) {
       setFormData((prev: any) => ({
         ...prev,
+        items: scaledItems,
         subtotal,
         tax_total,
         discount_total,
