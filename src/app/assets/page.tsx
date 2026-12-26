@@ -52,12 +52,14 @@ function buildAssetDescription(meta: {
   brand: string;
   purchased_from: string;
   quantity: number;
+  not_for_rent?: boolean;
   notes: string;
 }): string {
   const parts: string[] = [];
   if (meta.brand.trim()) parts.push(`Brand: ${meta.brand.trim()}`);
   if (meta.purchased_from.trim()) parts.push(`Purchased From: ${meta.purchased_from.trim()}`);
   if (meta.quantity > 1) parts.push(`Quantity: ${meta.quantity}`);
+  if (meta.not_for_rent) parts.push(`Rentable: No`);
   const metaLine = parts.join(' | ');
   return [metaLine, meta.notes.trim()].filter(Boolean).join('\n');
 }
@@ -66,25 +68,28 @@ function parseAssetMeta(description?: string | null): {
   brand: string;
   purchasedFrom: string;
   quantity: string;
+  notForRent: boolean;
   notes: string;
 } {
   if (!description) {
-    return { brand: '', purchasedFrom: '', quantity: '1', notes: '' };
+    return { brand: '', purchasedFrom: '', quantity: '1', notForRent: false, notes: '' };
   }
   const lines = description.split('\n');
   const firstLine = lines[0] || '';
   const hasMetaPrefix =
     firstLine.includes('Brand:') ||
     firstLine.includes('Purchased From:') ||
-    firstLine.includes('Quantity:');
+    firstLine.includes('Quantity:') ||
+    firstLine.includes('Rentable:');
 
   if (!hasMetaPrefix) {
-    return { brand: '', purchasedFrom: '', quantity: '1', notes: description.trim() };
+    return { brand: '', purchasedFrom: '', quantity: '1', notForRent: false, notes: description.trim() };
   }
 
   let brand = '';
   let purchasedFrom = '';
   let quantity = '1';
+  let notForRent = false;
 
   const parts = firstLine.split('|').map((p) => p.trim());
   for (const part of parts) {
@@ -94,11 +99,14 @@ function parseAssetMeta(description?: string | null): {
       purchasedFrom = part.replace(/^Purchased From:\s*/i, '').trim();
     } else if (part.startsWith('Quantity:')) {
       quantity = part.replace(/^Quantity:\s*/i, '').trim() || '1';
+    } else if (part.startsWith('Rentable:')) {
+      const val = part.replace(/^Rentable:\s*/i, '').trim().toLowerCase();
+      notForRent = val === 'no' || val === 'false';
     }
   }
 
   const notes = lines.slice(1).join('\n').trim();
-  return { brand, purchasedFrom, quantity, notes };
+  return { brand, purchasedFrom, quantity, notForRent, notes };
 }
 
 export default function AssetsPage() {
@@ -119,7 +127,7 @@ export default function AssetsPage() {
 
   // Search & Filter State
   const [assetSearch, setAssetSearch] = useState('');
-  const [assetStatusFilter, setAssetStatusFilter] = useState<'all' | AssetStatus>('all');
+  const [assetStatusFilter, setAssetStatusFilter] = useState<'all' | AssetStatus | 'non_rentable'>('all');
   const [assetBrandFilter, setAssetBrandFilter] = useState<string>('all');
   const [assetVendorFilter, setAssetVendorFilter] = useState<string>('all');
   const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
@@ -148,6 +156,7 @@ export default function AssetsPage() {
     quantity: 1,
     brand: '',
     purchased_from: '',
+    not_for_rent: false,
     notes: '',
     description: ''
   });
@@ -218,6 +227,7 @@ export default function AssetsPage() {
       quantity: 1,
       brand: '',
       purchased_from: '',
+      not_for_rent: false,
       notes: '',
       description: ''
     });
@@ -251,6 +261,7 @@ export default function AssetsPage() {
         brand: assetForm.brand,
         purchased_from: assetForm.purchased_from,
         quantity: Number(assetForm.quantity) || 1,
+        not_for_rent: assetForm.not_for_rent,
         notes: assetForm.notes,
       }),
     };
@@ -383,6 +394,7 @@ export default function AssetsPage() {
       quantity: 1,
       brand: '',
       purchased_from: '',
+      not_for_rent: false,
       notes: '',
       description: ''
     });
@@ -421,6 +433,7 @@ export default function AssetsPage() {
       quantity: Math.max(1, parseInt(meta.quantity, 10) || 1),
       brand: meta.brand,
       purchased_from: meta.purchasedFrom,
+      not_for_rent: meta.notForRent,
       notes: meta.notes,
       description: asset.description || ''
     });
@@ -536,7 +549,12 @@ export default function AssetsPage() {
       meta.brand.toLowerCase().includes(q) ||
       meta.purchasedFrom.toLowerCase().includes(q) ||
       meta.notes.toLowerCase().includes(q);
-    const matchesStatus = assetStatusFilter === 'all' || a.status === assetStatusFilter;
+    const matchesStatus =
+      assetStatusFilter === 'all'
+        ? true
+        : assetStatusFilter === 'non_rentable'
+        ? meta.notForRent
+        : a.status === assetStatusFilter;
     const matchesBrand = assetBrandFilter === 'all' || meta.brand === assetBrandFilter;
     const matchesVendor = assetVendorFilter === 'all' || meta.purchasedFrom === assetVendorFilter;
     return matchesSearch && matchesStatus && matchesBrand && matchesVendor;
@@ -612,7 +630,7 @@ export default function AssetsPage() {
             Track equipment inventory, record rentals checkouts/returns, and generate client rent invoices.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           <button
             onClick={handleExportExcel}
             disabled={filteredAssets.length === 0}
@@ -753,6 +771,7 @@ export default function AssetsPage() {
                   <option value="available">Available</option>
                   <option value="rented">Rented</option>
                   <option value="maintenance">Maintenance</option>
+                  <option value="non_rentable">Non-Rentable</option>
                 </select>
               </div>
             </div>
@@ -841,8 +860,16 @@ export default function AssetsPage() {
                           </div>
                         </td>
                         <td className="px-4 py-4 font-bold text-slate-800 whitespace-nowrap">
-                          {formatCurrency(asset.rental_rate)}
-                          <span className="text-[10px] text-slate-400 font-medium ml-1">/ day</span>
+                          {meta.notForRent ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
+                              Not for Rent
+                            </span>
+                          ) : (
+                            <>
+                              {formatCurrency(asset.rental_rate)}
+                              <span className="text-[10px] text-slate-400 font-medium ml-1">/ day</span>
+                            </>
+                          )}
                         </td>
                         <td className="px-4 py-4">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
@@ -864,7 +891,7 @@ export default function AssetsPage() {
                         </td>
                         <td className="px-6 py-4.5 text-right">
                           <div className="flex items-center justify-end space-x-1.5">
-                            {asset.status === 'available' ? (
+                            {!meta.notForRent && asset.status === 'available' ? (
                               <button
                                 onClick={() => {
                                   setCheckoutAsset(asset);
@@ -1220,6 +1247,28 @@ export default function AssetsPage() {
                     <option value="maintenance">Maintenance (In repairs)</option>
                   </select>
                 </div>
+                <label className="flex items-center gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={assetForm.not_for_rent}
+                    onChange={(e) =>
+                      setAssetForm((prev) => ({
+                        ...prev,
+                        not_for_rent: e.target.checked,
+                        rental_rate: e.target.checked ? 0 : prev.rental_rate,
+                      }))
+                    }
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-slate-800">
+                      Not for Rent (Internal / Non-Rentable Asset)
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Check this if this asset is only for internal tracking and not rented out.
+                    </div>
+                  </div>
+                </label>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                     Notes
