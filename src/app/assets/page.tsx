@@ -836,9 +836,14 @@ export default function AssetsPage() {
                           />
                         </td>
                         <td className="px-4 py-4">
-                          <div className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                          <button
+                            type="button"
+                            onClick={() => router.push(`/assets/${asset.id}`)}
+                            className="font-bold text-slate-900 group-hover:text-indigo-600 hover:underline transition-colors text-left cursor-pointer"
+                            title="View asset details & rental tracking history"
+                          >
                             {asset.name}
-                          </div>
+                          </button>
                           {asset.serial_number && (
                             <div className="font-mono text-[11px] text-slate-400 mt-0.5">
                               SN: {asset.serial_number}

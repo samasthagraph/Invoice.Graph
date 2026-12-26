@@ -16,11 +16,13 @@ import {
   QrCode,
   Hash,
   DollarSign,
-  FileText
+  FileText,
+  User,
+  Calendar
 } from 'lucide-react';
-import { Asset, CompanySettings } from '@/types';
+import { Asset, CompanySettings, RentalRecord } from '@/types';
 import { db } from '@/lib/db';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, formatDate } from '@/lib/utils';
 import AssetQrModal from '@/components/AssetQrModal';
 
 export default function AssetDetailPage() {
@@ -29,6 +31,7 @@ export default function AssetDetailPage() {
 
   const [asset, setAsset] = useState<Asset | null>(null);
   const [company, setCompany] = useState<CompanySettings | null>(null);
+  const [rentalHistory, setRentalHistory] = useState<RentalRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
@@ -38,15 +41,20 @@ export default function AssetDetailPage() {
       if (!id) return;
       try {
         setLoading(true);
-        const [assetRes, companiesList] = await Promise.all([
+        const [assetRes, companiesList, allRentals] = await Promise.all([
           fetch(`/api/assets/${id}`).then(async (r) => {
             if (!r.ok) throw new Error('Asset not found');
             return r.json();
           }),
-          db.getCompanies()
+          db.getCompanies(),
+          db.getRentalRecords()
         ]);
 
         setAsset(assetRes);
+        const assetRentals = allRentals
+          .filter((r) => r.asset_id === assetRes.id)
+          .sort((a, b) => new Date(b.checkout_date).getTime() - new Date(a.checkout_date).getTime());
+        setRentalHistory(assetRentals);
         const defaultComp = companiesList.find((c) => c.is_default) || companiesList[0] || null;
         setCompany(defaultComp);
       } catch (err: any) {
@@ -185,6 +193,94 @@ export default function AssetDetailPage() {
         </div>
 
         {/* Our Company Details Card */}
+        {/* Rental & Movement Tracking History */}
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Asset Tracking
+              </p>
+              <h2 className="text-lg font-bold text-slate-900">
+                Rental & Movement History ({rentalHistory.length})
+              </h2>
+            </div>
+            {rentalHistory.find((r) => r.status === 'active') && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                <Clock className="w-3.5 h-3.5" />
+                Currently with: {rentalHistory.find((r) => r.status === 'active')?.client?.name || 'Client'}
+              </span>
+            )}
+          </div>
+
+          <div className="p-6">
+            {rentalHistory.length === 0 ? (
+              <div className="text-center py-8 text-slate-400 text-sm">
+                This asset has not been rented out yet.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {rentalHistory.map((r) => {
+                  const isReturned = r.status === 'returned' || !!r.actual_return_date;
+                  const isOverdue = !isReturned && new Date(r.expected_return_date) < new Date(new Date().toISOString().split('T')[0]);
+                  return (
+                    <div
+                      key={r.id}
+                      className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <User className="w-4 h-4 text-indigo-500 shrink-0" />
+                          <span className="font-bold text-slate-900 text-sm">
+                            {r.client?.name || 'Unknown Client'}
+                          </span>
+                          {r.client?.company_name && (
+                            <span className="text-xs text-slate-500">
+                              ({r.client.company_name})
+                            </span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                              isReturned
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : isOverdue
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : 'bg-blue-50 text-blue-700 border border-blue-200'
+                            }`}
+                          >
+                            {isReturned ? 'Returned' : isOverdue ? 'Overdue' : 'Currently Out'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                            Out: <strong>{formatDate(r.checkout_date)}</strong>
+                          </span>
+                          <span>
+                            Expected: <strong>{formatDate(r.expected_return_date)}</strong>
+                          </span>
+                          {r.actual_return_date && (
+                            <span className="text-emerald-700">
+                              Returned: <strong>{formatDate(r.actual_return_date)}</strong>
+                            </span>
+                          )}
+                        </div>
+                        {r.notes && (
+                          <p className="text-xs text-slate-500 italic">{r.notes}</p>
+                        )}
+                      </div>
+                      <div className="text-left sm:text-right shrink-0">
+                        <div className="text-xs font-bold text-slate-800">
+                          {formatCurrency(r.rental_rate_at_checkout)} / day
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
         {company && (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center gap-3">
