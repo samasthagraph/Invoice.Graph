@@ -1552,6 +1552,7 @@ export default function AssetsPage() {
               quantity: 1,
               brand: '',
               purchased_from: '',
+              not_for_rent: false,
               notes: data.description || '',
               description: data.description || ''
             });
