@@ -204,10 +204,10 @@ export default function AssetDetailPage() {
                 Rental & Movement History ({rentalHistory.length})
               </h2>
             </div>
-            {rentalHistory.find((r) => r.status === 'active') && (
+            {rentalHistory.find((r) => r.status !== 'returned' && !r.actual_return_date) && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
                 <Clock className="w-3.5 h-3.5" />
-                Currently with: {rentalHistory.find((r) => r.status === 'active')?.client?.name || 'Client'}
+                Currently with: {rentalHistory.find((r) => r.status !== 'returned' && !r.actual_return_date)?.client?.name || 'Client'}
               </span>
             )}
           </div>
@@ -221,7 +221,7 @@ export default function AssetDetailPage() {
               <div className="space-y-3">
                 {rentalHistory.map((r) => {
                   const isReturned = r.status === 'returned' || !!r.actual_return_date;
-                  const isOverdue = !isReturned && new Date(r.expected_return_date) < new Date(new Date().toISOString().split('T')[0]);
+                  const isOverdue = !isReturned && !!r.expected_return_date && new Date(r.expected_return_date) < new Date(new Date().toISOString().split('T')[0]);
                   return (
                     <div
                       key={r.id}
@@ -255,9 +255,11 @@ export default function AssetDetailPage() {
                             <Calendar className="w-3.5 h-3.5 text-slate-400" />
                             Out: <strong>{formatDate(r.checkout_date)}</strong>
                           </span>
-                          <span>
-                            Expected: <strong>{formatDate(r.expected_return_date)}</strong>
-                          </span>
+                          {r.expected_return_date && (
+                            <span>
+                              Expected: <strong>{formatDate(r.expected_return_date)}</strong>
+                            </span>
+                          )}
                           {r.actual_return_date && (
                             <span className="text-emerald-700">
                               Returned: <strong>{formatDate(r.actual_return_date)}</strong>
