@@ -17,15 +17,17 @@ import {
   Unlock
 } from 'lucide-react';
 import { db } from '@/lib/db';
-import { Invoice } from '@/types';
+import { Invoice, CompanySettings } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
 
 export default function DocumentList() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [companies, setCompanies] = useState<CompanySettings[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Search & Filter state
   const [search, setSearch] = useState('');
+  const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'invoice' | 'quotation'>('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'visible' | 'hidden'>('all');
@@ -34,8 +36,12 @@ export default function DocumentList() {
     async function loadInvoices() {
       try {
         setLoading(true);
-        const list = await db.getInvoices();
+        const [list, companiesList] = await Promise.all([
+          db.getInvoices(),
+          db.getCompanies()
+        ]);
         setInvoices(list);
+        setCompanies(companiesList);
       } catch (err) {
         console.error('Error fetching invoices', err);
       } finally {
@@ -82,6 +88,7 @@ export default function DocumentList() {
       (inv.client?.company_name || '').toLowerCase().includes(searchLower);
 
     // 2. Type Filter
+    const matchesCompany = companyFilter === 'all' || inv.company_id === companyFilter;
     const matchesType = typeFilter === 'all' || inv.document_type === typeFilter;
 
     // 3. Status Filter
@@ -93,7 +100,7 @@ export default function DocumentList() {
       (visibilityFilter === 'visible' && !inv.is_hidden_from_viewer) ||
       (visibilityFilter === 'hidden' && inv.is_hidden_from_viewer);
 
-    return matchesSearch && matchesType && matchesStatus && matchesVisibility;
+    return matchesSearch && matchesCompany && matchesType && matchesStatus && matchesVisibility;
   });
 
   const allStatuses = Array.from(new Set(invoices.map(inv => inv.status)));
@@ -184,6 +191,24 @@ export default function DocumentList() {
               className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10.5 pr-4 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all placeholder:text-slate-400"
             />
           </div>
+
+          {/* Company Filter Dropdown */}
+          {companies.length > 0 && (
+            <div className="w-full md:w-48">
+              <select
+                value={companyFilter}
+                onChange={(e) => setCompanyFilter(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
+              >
+                <option value="all">All Companies</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Type Filter Dropdown */}
           <div className="w-full md:w-48">

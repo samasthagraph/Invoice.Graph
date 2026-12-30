@@ -13,14 +13,17 @@ import {
   UserPlus,
   Sliders,
   ChevronRight,
-  TrendingDown
+  TrendingDown,
+  Building2
 } from 'lucide-react';
 import { db } from '@/lib/db';
-import { Invoice, Client } from '@/types';
+import { Invoice, Client, CompanySettings } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
 
 export default function Dashboard() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [companies, setCompanies] = useState<CompanySettings[]>([]);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>('all');
   const [clientsCount, setClientsCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
@@ -34,39 +37,15 @@ export default function Dashboard() {
     async function loadData() {
       try {
         setLoading(true);
-        const [allInvoices, allClients] = await Promise.all([
+        const [allInvoices, allClients, allCompanies] = await Promise.all([
           db.getInvoices(),
-          db.getClients()
+          db.getClients(),
+          db.getCompanies()
         ]);
         
         setInvoices(allInvoices);
         setClientsCount(allClients.length);
-
-        // Calculations
-        let revenue = 0;      // Paid invoices
-        let pending = 0;      // Unpaid or sent invoices
-        let invoicedSum = 0;  // Total invoice grand totals
-        let quotesSum = 0;    // Total quotation grand totals
-
-        allInvoices.forEach(inv => {
-          if (inv.document_type === 'invoice') {
-            invoicedSum += Number(inv.grand_total);
-            if (inv.status === 'paid') {
-              revenue += Number(inv.grand_total);
-            } else if (inv.status === 'unpaid' || inv.status === 'sent') {
-              pending += Number(inv.grand_total);
-            }
-          } else if (inv.document_type === 'quotation') {
-            if (inv.status !== 'rejected' && inv.status !== 'expired') {
-              quotesSum += Number(inv.grand_total);
-            }
-          }
-        });
-
-        setTotalRevenue(revenue);
-        setPendingCollections(pending);
-        setTotalInvoiced(invoicedSum);
-        setQuotePipeline(quotesSum);
+        setCompanies(allCompanies);
       } catch (err) {
         console.warn('Dashboard data unavailable:', err);
       } finally {
@@ -76,6 +55,39 @@ export default function Dashboard() {
 
     loadData();
   }, []);
+
+  // Filter invoices by selected company
+  const filteredInvoices = selectedCompanyId === 'all'
+    ? invoices
+    : invoices.filter(inv => inv.company_id === selectedCompanyId);
+
+  // Recalculate KPIs whenever invoices or selectedCompanyId changes
+  useEffect(() => {
+    let revenue = 0;
+    let pending = 0;
+    let invoicedSum = 0;
+    let quotesSum = 0;
+
+    filteredInvoices.forEach(inv => {
+      if (inv.document_type === 'invoice') {
+        invoicedSum += Number(inv.grand_total);
+        if (inv.status === 'paid') {
+          revenue += Number(inv.grand_total);
+        } else if (inv.status === 'unpaid' || inv.status === 'sent') {
+          pending += Number(inv.grand_total);
+        }
+      } else if (inv.document_type === 'quotation') {
+        if (inv.status !== 'rejected' && inv.status !== 'expired') {
+          quotesSum += Number(inv.grand_total);
+        }
+      }
+    });
+
+    setTotalRevenue(revenue);
+    setPendingCollections(pending);
+    setTotalInvoiced(invoicedSum);
+    setQuotePipeline(quotesSum);
+  }, [filteredInvoices]);
 
   const stats = [
     {
@@ -193,7 +205,24 @@ export default function Dashboard() {
             Real-time billing, collections, and quotation tracker.
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {companies.length > 0 && (
+            <div className="inline-flex items-center bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm">
+              <Building2 className="h-4 w-4 text-indigo-500 mr-2 shrink-0" />
+              <select
+                value={selectedCompanyId}
+                onChange={(e) => setSelectedCompanyId(e.target.value)}
+                className="text-sm font-semibold text-slate-700 bg-transparent focus:outline-none cursor-pointer"
+              >
+                <option value="all">All Companies</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <Link
             href="/documents/create"
             className="inline-flex items-center justify-center px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md shadow-indigo-600/10 hover:shadow-indigo-600/20 hover:-translate-y-0.5 cursor-pointer"
@@ -289,7 +318,7 @@ export default function Dashboard() {
               </Link>
             </div>
             <div className="overflow-x-auto">
-              {invoices.length === 0 ? (
+              {filteredInvoices.length === 0 ? (
                 <div className="p-12 text-center">
                   <FileText className="h-10 w-10 text-slate-300 mx-auto mb-3" />
                   <p className="text-slate-400 font-medium text-sm">No billing records found</p>
@@ -313,7 +342,7 @@ export default function Dashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {invoices.slice(0, 5).map((inv) => (
+                    {filteredInvoices.slice(0, 5).map((inv) => (
                       <tr 
                         key={inv.id}
                         className="hover:bg-slate-50/40 transition-colors group cursor-pointer"
@@ -362,13 +391,13 @@ export default function Dashboard() {
               )}
             </div>
           </div>
-          {invoices.length > 5 && (
+          {filteredInvoices.length > 5 && (
             <div className="p-4 border-t border-slate-100 text-center bg-slate-50/30">
               <Link 
                 href="/documents"
                 className="text-xs font-bold text-indigo-600 hover:text-indigo-700 inline-flex items-center"
               >
-                View Remaining {invoices.length - 5} Documents
+                View Remaining {filteredInvoices.length - 5} Documents
                 <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
               </Link>
             </div>
